@@ -21,7 +21,7 @@ export async function getSUB(sources, request, appendUA, userAgentHeader, option
    if (content.includes('://')) return { content };
    if (isValidBase64(content)) return { content: base64Decode(content) };
    // Preserve the existing diagnostic node without logging source credentials.
-   return { failed: true, content: 'trojan://CMLiussss@127.0.0.1:8888?security=tls&allowInsecure=1&type=tcp&headerType=none#' + encodeURIComponent('异常订阅 ' + new URL(url).hostname) };
+   return { failed: true, content: 'trojan://invalid-subscription@127.0.0.1:8888?security=tls&allowInsecure=1&type=tcp&headerType=none#' + encodeURIComponent('异常订阅 ' + new URL(url).hostname) };
   } catch (error) {
    logRemote('upstream.failed', url, { type: error.name, durationMs: Date.now() - startedAt });
    return { failed: true };

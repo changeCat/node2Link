@@ -85,6 +85,8 @@ test('upstream retries only transient failures within the existing deadline', as
 });
 
 test('explicit format parameters override missing and conflicting User-Agent', () => {
+	assert.equal(selectSubscriptionFormat(new URL('https://example.com'), 'v2rayN/6.45 node2Link clash (Loon)'), 'base64');
+	assert.equal(selectSubscriptionFormat(new URL('https://example.com?clash'), 'v2rayN/6.45'), 'clash');
 	assert.equal(selectSubscriptionFormat(new URL('https://example.com?clash'), null), 'clash');
 	assert.equal(selectSubscriptionFormat(new URL('https://example.com?clash'), 'sing-box'), 'clash');
 	assert.equal(selectSubscriptionFormat(new URL('https://example.com?base64&clash'), 'Clash'), 'base64');

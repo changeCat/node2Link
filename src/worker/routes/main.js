@@ -1,5 +1,4 @@
 import { MainValidationError, legacyMainConfig, normalizeMainConfig, reconcileMainEndpoints } from '../../shared/main-subscription.js';
-import { DEFAULT_MAIN_DATA } from '../config.js';
 import { timed } from '../timing.js';
 import { jsonResponse, requestHasSameOrigin } from '../http.js';
 import { readMainRecord, readMainBackup, readOriginalHistory, readOriginalVersion, saveMainRecord, MainConflictError } from '../storage/main.js';
@@ -31,7 +30,7 @@ export async function handleMainPage(request, env, runtime, ctx, timings) {
     if (!request.headers.has('X-Node2Link-Revision')) throw new MainConflictError();
     const record = await readMainRecord(env.KV);
     if (request.headers.get('X-Node2Link-Revision') !== record.revision) throw new MainConflictError();
-    const current = record.config || legacyMainConfig(record.exists ? record.content : env.LINK || DEFAULT_MAIN_DATA);
+    const current = record.config || legacyMainConfig(record.exists ? record.content : env.LINK || '');
     if (action === 'save-endpoints') content = { ...current, endpoints: content.endpoints };
     else {
      const originals = action === 'restore-originals' ? (await readOriginalVersion(env.KV, content.revision, runtime.originalHistoryLimit)).originals : content.originals;

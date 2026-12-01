@@ -4,7 +4,7 @@ export function selectSubscriptionFormat(url, userAgent, converterRequest = fals
 	if (converterRequest) return 'base64';
 	for (const [key, format] of FORMATS) if (url.searchParams.has(key)) return format;
 	const ua = String(userAgent || '').toLowerCase();
-	if (ua.includes('nekobox') || ua.includes('cf-workers-sub')) return 'base64';
+	if (ua.includes('nekobox') || ua.startsWith('v2rayn/')) return 'base64';
 	if (ua.includes('sing-box') || ua.includes('singbox')) return 'singbox';
 	if (ua.includes('surge')) return 'surge';
 	if (ua.includes('quantumult')) return 'quanx';

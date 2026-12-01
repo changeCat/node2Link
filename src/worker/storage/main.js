@@ -1,5 +1,4 @@
 import { compileMainConfig, normalizeMainConfig, isMainNode, legacyMainConfig, MainValidationError } from '../../shared/main-subscription.js';
-import { DEFAULT_MAIN_DATA } from '../config.js';
 import { readJSON, readRequiredJSON, writeJSON, isObject, revisionKey } from './kv.js';
 
 export const MAIN_HEAD_KEY = 'main.head';
@@ -123,5 +122,5 @@ export async function saveMainRecord(kv, content, { expectedRevision, historyLim
 
 export async function readMainSubscriptionData(env) {
 	const record = await readMainRecord(env.KV);
-	return record.exists ? record.content : env.LINK || DEFAULT_MAIN_DATA;
+	return record.exists ? record.content : env.LINK || '';
 }

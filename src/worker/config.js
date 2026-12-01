@@ -7,9 +7,6 @@ export const DEFAULT_FILE_NAME = 'node2Link';
 export const BASE64_SUBSCRIPTION_USER_AGENT = 'v2rayN/6.45 node2Link';
 export const DEFAULT_PAGE_TITLE = DEFAULT_FILE_NAME;
 export const DEFAULT_SUB_UPDATE_TIME = 6;
-export const DEFAULT_MAIN_DATA = `
-https://cfxr.eu.org/getSub
-`;
 export const DEFAULT_SUB_CONVERTER = 'https://SUBAPI.cmliussss.net';
 export const DEFAULT_SUB_CONFIG = 'https://raw.githubusercontent.com/cmliu/ACL4SSR/main/Clash/config/ACL4SSR_Online_MultiCountry.ini';
 export const DEFAULT_BROWSER_ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23143f32'/%3E%3Cpath d='M18 42V22h8l12 13V22h8v20h-8L26 29v13z' fill='white'/%3E%3C/svg%3E";

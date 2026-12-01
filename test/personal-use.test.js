@@ -5,7 +5,6 @@ import { MemoryKV } from '../scripts/lib/memory-kv.mjs';
 import { MemoryD1 } from '../scripts/lib/memory-d1.mjs';
 import { withStorageBindings } from '../src/worker/storage/d1.js';
 import { createSessionCookie } from '../src/worker/auth.js';
-import { DEFAULT_MAIN_DATA } from '../src/worker/config.js';
 import { readMainRecord, readMainSubscriptionData, saveMainRecord } from '../src/worker/storage/main.js';
 import { readShare, listShareSummaries } from '../src/worker/storage/shares.js';
 import { normalizeShareAvailability, isShareAvailable } from '../src/worker/domain/shares.js';
@@ -22,9 +21,9 @@ async function fixture() {
 	return { env, headers, request, mutate };
 }
 
-test('only uninitialized main subscriptions fall back to the default source', async () => {
+test('new main subscriptions start empty unless LINK is configured', async () => {
 	const env = { KV: new MemoryKV() };
-	assert.equal(await readMainSubscriptionData(env), DEFAULT_MAIN_DATA);
+	assert.equal(await readMainSubscriptionData(env), '');
 	assert.equal(await readMainSubscriptionData({ ...env, LINK: node }), node);
 	await saveMainRecord(env.KV, '');
 	assert.equal(await readMainSubscriptionData(env), '');
