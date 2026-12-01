@@ -228,4 +228,4 @@ IPv4 成功而 IPv6 超时，说明需要检查 IPv6 路径和客户端回退行
 
 ## 致谢
 
-项目使用 [Apache-2.0 许可证](LICENSE)。感谢 [ACL4SSR](https://github.com/ACL4SSR/ACL4SSR)、[Subconverter](https://github.com/tindy2013/subconverter) 等项目及默认转换服务提供者。
+项目采用 [Apache-2.0 许可证](LICENSE)。默认订阅转换使用 [cmliu](https://github.com/cmliu) 提供的 `SUBAPI.cmliussss.net` 服务，内置分流配置使用其维护的 [ACL4SSR 多地区规则](https://github.com/cmliu/ACL4SSR/blob/main/Clash/config/ACL4SSR_Online_MultiCountry.ini)。感谢 cmliu、[ACL4SSR](https://github.com/ACL4SSR/ACL4SSR) 和 [Subconverter](https://github.com/tindy2013/subconverter) 的贡献者。
