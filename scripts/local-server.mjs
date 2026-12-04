@@ -1,4 +1,6 @@
 import { createServer } from 'node:http';
+import { createConnection } from 'node:net';
+import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +13,14 @@ import { MemoryD1 } from './lib/memory-d1.mjs';
 const distDirectory = resolve(fileURLToPath(new URL('../dist/', import.meta.url)));
 const port = Number(process.env.NODE2LINK_DEV_PORT || 8788);
 const env = {
+ connectTCP({ hostname, port }) {
+  const socket = createConnection({ host: hostname, port });
+  return {
+   opened: once(socket, 'connect'),
+   closed: once(socket, 'close'),
+   close: async () => { socket.destroy(); },
+  };
+ },
 	KV: new MemoryKV(),
 	DB: new MemoryD1(),
 	ADMIN_USERNAME: process.env.NODE2LINK_DEV_USERNAME || 'admin',

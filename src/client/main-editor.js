@@ -1,3 +1,4 @@
+import { originalCounts, originalsFromText } from '../shared/originals.js';
 import { reorderCards, attachCardSorting } from './main-card-sorting.js';
 import { subscriptionCard, subscriptionNodeDetails } from './subscription-card.js';
 import { compileMainConfig, legacyMainConfig, mainId, mainLines, mainNodeName, isMainNode, isMainSource, originalText, normalizeMainAddress, normalizeMainConfig, MAIN_HTTPS_PORTS, MAIN_HTTP_PORTS, reconcileMainEndpoints, importMainOriginals } from '../shared/main-subscription.js';
@@ -67,8 +68,9 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
   el('originalList').innerHTML = nodes.slice(0, originalLimit).map(node => {
    const details = subscriptionNodeDetails(node.content);
    const checkbox = `<input type="checkbox" data-select-original="${esc(node.id)}" aria-label="选择 ${esc(node.name)}" ${selectedOriginals.has(node.id) ? 'checked' : ''}>`;
+   const testButton = isMainNode(node.content) ? `<button type="button" class="tool-button" data-test-original="${esc(node.id)}">测试连通性</button>` : '';
    const actions = `<button type="button" class="tool-button" data-edit-original="${esc(node.id)}">编辑</button><button type="button" class="tool-button" data-view-original="${esc(node.id)}">查看</button><button type="button" class="tool-button danger-button" data-delete-original="${esc(node.id)}">删除</button>`;
-   return '<article class="main-node-row subscription-card" data-display-id="' + esc(node.id) + '">' + subscriptionCard({ ...details, dragHandle: sortHandle(node.name), name: isMainSource(node.content) ? '订阅源' : node.name, checkbox, actions, toggle: enableSwitch('original', node, node.name) }) + '</article>';
+   return '<article class="main-node-row subscription-card" data-display-id="' + esc(node.id) + '">' + subscriptionCard({ ...details, dragHandle: sortHandle(node.name), name: isMainSource(node.content) ? '订阅源' : node.name, checkbox, actions, addressAction: testButton, detail: testButton ? '<span data-test-result role="status" class="main-help"></span>' : '', toggle: enableSwitch('original', node, node.name) }) + '</article>';
   }).join('') || '<p class="main-empty">没有匹配的节点，可点击“批量添加”添加节点或订阅源。</p>';
   updateOriginalSelection();
   el('originalProgress').textContent = `${Math.min(originalLimit, nodes.length)} / ${nodes.length} 项`;
@@ -121,8 +123,12 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
   if (lists) { renderOriginals(); renderEndpoints(); }
   const nodes = config.originals.filter(node => isMainNode(node.content));
   el('lineCount').textContent = config.originals.length;
-  el('nodeCount').textContent = nodes.length;
-  el('sourceCount').textContent = config.originals.filter(node => isMainSource(node.content)).length;
+  const counts = originalCounts(config.originals);
+  const states = `启用 ${counts.enabled} · 停用 ${counts.disabled}`;
+  el('nodeCount').textContent = counts.total;
+  el('originalStates').textContent = states;
+  el('originalStats').textContent = `共 ${counts.total} 个 · ${states}`;
+  el('sourceCount').textContent = counts.sources;
   const protocols = {};
   nodes.forEach(node => { const protocol = subscriptionNodeDetails(node.content).protocol; protocols[protocol] = (protocols[protocol] || 0) + 1; });
   el('protocolBreakdown').textContent = Object.entries(protocols).map(([key, count]) => `${key} ${count}`).join(' · ') || '暂无节点';
@@ -146,7 +152,7 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
  function updateSaveButton() {
   saveButton.disabled = saving;
   el('originalSection').querySelectorAll('button').forEach(button => { if (saving) { button.dataset.wasDisabled = String(button.disabled); button.disabled = true; } else if (button.dataset.wasDisabled !== undefined) { button.disabled = button.dataset.wasDisabled === 'true'; delete button.dataset.wasDisabled; } });
-  for (const id of ['originalForm', 'batchForm']) el(id).querySelectorAll('button[type="submit"]').forEach(button => { button.disabled = saving; });
+  for (const id of ['originalForm', 'batchForm', 'originalTextForm']) el(id).querySelectorAll('button[type="submit"]').forEach(button => { button.disabled = saving; });
   if (!saving) updateOriginalSelection();
   saveButton.querySelector('span').textContent = saving ? '保存中' : '保存全部并生效';
   saveButton.setAttribute('aria-busy', String(saving));
@@ -327,10 +333,47 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
   else { const endpoint = config.endpoints.find(item => item.id === id); if (endpoint) endpoint.enabled = !endpoint.enabled; }
   changed();
  });
+ const textDialog = el('originalTextDialog'), textValue = el('originalTextValue');
+ let initialText = '';
+ el('editOriginalText').addEventListener('click', () => {
+  initialText = originalText(config);
+  textValue.value = initialText;
+  el('originalTextError').textContent = '';
+  textDialog.showModal();
+ });
+ const textHasChanges = () => textDialog.open && textValue.value !== initialText;
+ async function closeOriginalText() {
+  if (saving || (textHasChanges() && !await askMainConfirm('放弃尚未保存的全文修改？', '原始节点文本'))) return;
+  textDialog.close();
+ }
+ for (const id of ['closeOriginalText', 'cancelOriginalText']) el(id).addEventListener('click', closeOriginalText);
+ textDialog.addEventListener('cancel', event => { event.preventDefault(); closeOriginalText(); });
+ el('originalTextForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!textHasChanges()) { textDialog.close(); return; }
+  const originals = originalsFromText(config.originals, mainLines(textValue.value));
+  const ids = new Set(originals.map(node => node.id));
+  const removed = config.originals.filter(node => !ids.has(node.id)).length;
+  if (removed && !await askMainConfirm(`保存后共 ${originals.length} 项，将移除 ${removed} 项及其失效关联。继续保存？`, '保存原始节点文本')) return;
+  if (await publishOriginals(originals)) textDialog.close();
+  else el('originalTextError').textContent = el('originalSaveStatus').textContent + '。输入已保留。';
+ });
  el('originalList').addEventListener('click', async event => {
   const button = event.target.closest('button'); if (!button) return;
-  const id = button.dataset.editOriginal || button.dataset.deleteOriginal || button.dataset.viewOriginal || button.dataset.toggleOriginal;
+  const id = button.dataset.testOriginal || button.dataset.editOriginal || button.dataset.deleteOriginal || button.dataset.viewOriginal || button.dataset.toggleOriginal;
   const node = config.originals.find(item => item.id === id); if (!node) return;
+  if (button.dataset.testOriginal) {
+   button.disabled = true;
+   const status = button.closest('article').querySelector('[data-test-result]');
+   status.textContent = '正在测试 TCP 连通性…';
+   try {
+    const response = await fetch('/api/originals/test-port', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, revision }) });
+    const data = await response.json();
+    status.textContent = data.message || `测试失败（HTTP ${response.status}）`;
+   } catch { status.textContent = '无法获取测试结果，请重试。'; }
+   finally { button.disabled = false; }
+   return;
+  }
   if (button.dataset.toggleOriginal) return toggleOriginal(node);
   if (button.dataset.viewOriginal) return viewNode(node.content);
   if (button.dataset.editOriginal) {
@@ -473,7 +516,7 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
  document.addEventListener('keydown', event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); if (!document.querySelector('dialog[open]')) saveContent(); } });
  window.addEventListener('pagehide', flush);
  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
- window.addEventListener('beforeunload', event => { flush(); if (saving || switchSavePromise || snapshot() !== saved || originalHasChanges() || endpointHasChanges() || el('batchDialog').open && el('batchValue').value.trim()) { event.preventDefault(); event.returnValue = ''; } });
+ window.addEventListener('beforeunload', event => { flush(); if (saving || switchSavePromise || snapshot() !== saved || textHasChanges() || originalHasChanges() || endpointHasChanges() || el('batchDialog').open && el('batchValue').value.trim()) { event.preventDefault(); event.returnValue = ''; } });
  for (const [listId, key] of [['originalList', 'originals'], ['endpointList', 'endpoints']]) {
   attachCardSorting(el(listId), async (id, targetId, after) => {
    if (saving) return false;

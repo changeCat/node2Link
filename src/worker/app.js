@@ -12,7 +12,7 @@ import { handleNodeCandidates } from './services/candidates.js';
 import { queueTelegram, sendActionMessage } from './adapters/telegram.js';
 import { readMainSubscriptionData } from './storage/main.js';
 import { renderLoginPage, renderSettingsPage, renderGeneratedNodesPage, renderSharesPage, renderRequestsPage } from './ui/pages.js';
-import { handleMainPage } from './routes/main.js';
+import { handleMainPage, handleOriginalPortTest } from './routes/main.js';
 import { handleLogin } from './routes/login.js';
 import { saveSettings } from './routes/settings.js';
 // 管理端使用账号密码登录；订阅通过不可猜测的 /s/<id> 链接访问。
@@ -59,7 +59,7 @@ async function dispatch(request, env, ctx, timings) {
 	// Percent-encoded slashes can belong to an existing /<Token> entry.
 	const tokenCandidate = request.method === 'GET' && !loginPageRequest && couldBeSubscriptionTokenRequest(url);
 	if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)
-		&& ['/', '/api/login', '/api/settings', '/api/shares', '/api/generated-nodes', '/api/logout'].includes(url.pathname)
+		&& ['/', '/api/login', '/api/settings', '/api/shares', '/api/generated-nodes', '/api/originals/test-port', '/api/logout'].includes(url.pathname)
 		&& !requestHasSameOrigin(request)) return textResponse('请求来源无效', 403);
 	if (!apiSubscriptionEnabled && ['/api/import', '/api/generated-nodes', '/api-subscriptions'].includes(url.pathname)) {
 		return url.pathname.startsWith('/api/')
@@ -68,12 +68,13 @@ async function dispatch(request, env, ctx, timings) {
 	}
 
 	// These administrative APIs need authentication, but no display/conversion settings.
-	if (['/api/shares', '/api/requests', '/api/generated-nodes', '/api/node-candidates', '/api/logout'].includes(url.pathname)) {
+	if (['/api/shares', '/api/requests', '/api/generated-nodes', '/api/node-candidates', '/api/originals/test-port', '/api/logout'].includes(url.pathname)) {
 		if (!(await authenticated())) return jsonResponse({ ok: false, message: '登录已失效' }, 401);
 		if (url.pathname === '/api/logout' && request.method === 'POST') {
 			if (!requestHasSameOrigin(request)) return textResponse('请求来源无效', 403);
 			return new Response(null, { status: 303, headers: { Location: '/login', 'Set-Cookie': clearSessionCookie() } });
 		}
+		if (url.pathname === '/api/originals/test-port' && request.method === 'POST') return handleOriginalPortTest(request, env);
 		if (url.pathname === '/api/shares') return handleSharesAPI(request, env, url);
 		if (url.pathname === '/api/requests' && request.method === 'GET') return handleRequestHistory(env, url.searchParams);
 		if (url.pathname === '/api/generated-nodes') return handleGeneratedNodesAPI(request, env, url);

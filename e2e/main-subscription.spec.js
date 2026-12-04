@@ -1,5 +1,6 @@
 import { setOriginals } from './main-helpers.js';
 import { test, expect } from '@playwright/test';
+import { createServer } from 'node:net';
 import { readFile } from 'node:fs/promises';
 const first = 'vless://uuid@origin.example.com:443?security=tls&type=ws&host=origin.example.com&sni=origin.example.com&path=%2Fws#Main-HK';
 const second = 'hysteria2://secret@origin2.example.com:443?sni=origin2.example.com#Main-HY2';
@@ -843,4 +844,39 @@ test('failed queued switch save restores confirmed flags and retains open edits 
  await page.locator('#cancelOriginal').click();
  await save(page);
  expect(await subscription(page)).toEqual([second]);
+});
+
+test('original text and drag order stay in sync while counting disabled nodes and testing saved ports', async ({ page, isMobile }) => {
+ const listener = createServer(socket => socket.end());
+ await new Promise(resolve => listener.listen(0, '127.0.0.1', resolve));
+ const tcp = 'vless://id@127.0.0.1:' + listener.address().port + '#Local';
+ const source = 'https://source.example/list';
+ try {
+  await setOriginals(page, [tcp, second, source].join('\n'));
+  await page.locator('[data-toggle-original]').first().click();
+  await expect(page.locator('#originalStats')).toHaveText('共 2 个 · 启用 1 · 停用 1');
+  await expect(page.locator('#originalSaveStatus')).toHaveText('原始节点已保存');
+  const cards = page.locator('#originalList article');
+  await dragCardBefore(page, cards.nth(1), cards.first(), isMobile);
+  await expect(cards.first().locator('strong')).toHaveText('Main-HY2');
+  await page.locator('#editOriginalText').click();
+  await expect(page.locator('#originalTextValue')).toHaveValue([second, tcp, source].join('\n'));
+  const renamed = tcp.replace('#Local', '#Updated');
+  await page.locator('#originalTextValue').fill([renamed, source, second].join('\n'));
+  await page.locator('#originalTextForm button[type=submit]').click();
+  await expect(page.locator('#originalTextDialog')).not.toBeVisible();
+  await page.reload();
+  await expect(cards.locator('strong')).toHaveText(['Updated', '订阅源', 'Main-HY2']);
+  await expect(cards.first().getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('#originalStates')).toHaveText('启用 1 · 停用 1');
+  const probe = cards.first().getByRole('button', { name: '测试连通性' });
+  await probe.click();
+  await expect(cards.first().getByRole('status')).toContainText('TCP 已连接');
+  await new Promise(resolve => listener.close(resolve));
+  await probe.click();
+  await expect(cards.first().getByRole('status')).toContainText('TCP 连接失败');
+  await expect(cards.nth(1).locator('[data-test-original]')).toHaveCount(0);
+  await cards.nth(2).locator('[data-test-original]').click();
+  await expect(cards.nth(2).getByRole('status')).toContainText('UDP');
+ } finally { if (listener.listening) listener.close(); }
 });

@@ -71,6 +71,7 @@ await Promise.all([
 		outfile: pathOf(new URL('_worker.js', dist)),
 		bundle: true,
 		format: 'esm',
+		external: ['cloudflare:sockets'],
 		platform: 'browser',
 		target: 'es2022',
 		minify: true,

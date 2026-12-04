@@ -2,10 +2,21 @@ import { MainValidationError, legacyMainConfig, normalizeMainConfig, reconcileMa
 import { timed } from '../timing.js';
 import { jsonResponse, requestHasSameOrigin } from '../http.js';
 import { readMainRecord, readMainBackup, readOriginalHistory, readOriginalVersion, saveMainRecord, MainConflictError } from '../storage/main.js';
-import { readBoundedBody, BODY_LIMITS } from '../request-body.js';
+import { testNodePort } from '../services/connectivity.js';
+import { readJSONBody, readBoundedBody, BODY_LIMITS } from '../request-body.js';
 import { summarizeMainSubscriptionContent } from '../domain/nodes.js';
 import { queueTelegram, sendActionMessage } from '../adapters/telegram.js';
 import { renderMainPage } from '../ui/home.js';
+
+export async function handleOriginalPortTest(request, env) {
+ const { id, revision } = await readJSONBody(request, 1024);
+ const record = await readMainRecord(env.KV);
+ if (record.revision !== revision) return jsonResponse({ message: '原始节点已变动，请刷新列表。' }, 409);
+ const current = record.config || legacyMainConfig(record.exists ? record.content : env.LINK || '');
+ const node = current.originals.find(item => item.id === id);
+ if (!node) return jsonResponse({ message: '原始节点不存在。' }, 404);
+ return jsonResponse({ message: await testNodePort(node.content, env.connectTCP) });
+}
 
 export async function handleMainPage(request, env, runtime, ctx, timings) {
 	if (request.method === 'POST') {
@@ -49,5 +60,5 @@ export async function handleMainPage(request, env, runtime, ctx, timings) {
 		return jsonResponse({ ok: true, metadata, ...(partial ? { config: content } : {}) });
 	}
 	const record = await timed(timings, 'main_read', () => readMainRecord(env.KV));
-	return renderMainPage(request, runtime, record);
+	return renderMainPage(request, runtime, record.exists ? record : { ...record, content: env.LINK || '' });
 }

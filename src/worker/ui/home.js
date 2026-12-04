@@ -292,7 +292,7 @@ export function renderMainPage(request, runtime, record) {
 									</div>
 								</div>
 								<div class="editor-insights" aria-label="内容统计">
-									<div class="metric"><span>原始节点</span><strong id="nodeCount">0</strong></div>
+									<div class="metric"><span>原始节点总数</span><strong id="nodeCount">0</strong><small id="originalStates">启用 0 · 停用 0</small></div>
 									<div class="metric"><span>订阅源</span><strong id="sourceCount">0</strong></div>
 									<div class="metric"><span>扩展节点</span><strong id="duplicateCount">0</strong></div>
 									<div class="metric"><span>格式问题</span><strong id="issueCount">0</strong></div>

@@ -34,6 +34,10 @@ export const mainEditorStyles = `
  .main-section-head p{margin:0;max-width:90ch}
  #originalSection>.main-section-head>p{width:100%;max-width:none;overflow-wrap:anywhere}
  .editor-toolbar>.primary-button{margin-left:auto;flex-shrink:0}
+ .original-address-line{display:flex;align-items:center;gap:6px}
+ .original-address-line .subscription-card-address{flex:1;min-width:0}
+ .original-address-line button{flex:none;font-size:11px;padding:3px 6px}
+ #originalList [data-test-result]{overflow-wrap:anywhere}
  .original-management-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px 18px;max-width:100%}
  .original-filter-controls{display:flex;align-items:center;gap:10px;flex:1 1 540px;min-width:0;margin-right:auto}
  .original-filter-controls>.main-toolbar-search{flex:1 1 200px;width:200px;max-width:260px}
@@ -77,7 +81,7 @@ export const mainEditorStyles = `
 
 export function renderMainEditorSections() {
  return `<section class="main-section main-workspace" id="originalSection" aria-labelledby="originalSectionTitle">
-  <div class="main-section-head"><div class="main-workspace-title"><h3 id="originalSectionTitle">原始节点</h3><span class="main-scope-badge">即时保存</span></div><p>修改自动保存；开关后台保存，停用不影响扩展节点。</p></div>
+  <div class="main-section-head"><div class="main-workspace-title"><h3 id="originalSectionTitle">原始节点</h3><span id="originalStats" class="main-help"></span><span class="main-scope-badge">即时保存</span></div><p>修改自动保存；开关后台保存，停用不影响扩展节点。</p></div>
   <div class="editor-actions">
    <div class="original-filter-controls"><input id="originalSearch" class="main-toolbar-search" type="search" aria-label="搜索原始节点" placeholder="搜索原始节点">
     <div class="main-selection"><button id="selectOriginals" class="tool-button" type="button" aria-pressed="false">全选筛选结果</button><span id="originalSelectionCount" class="main-help" role="status">已选 0 项</span><button id="deleteOriginals" class="tool-button" type="button" disabled>删除所选</button></div>
@@ -91,6 +95,7 @@ export function renderMainEditorSections() {
     <button id="exportOriginals" class="tool-button" type="button"><i data-lucide="arrow-up-from-line" aria-hidden="true"></i><span>导出原始 TXT</span></button>
    </div>
    <div class="main-action-group" role="group" aria-label="添加节点">
+    <button id="editOriginalText" class="tool-button" type="button">原始节点文本</button>
     <button id="addOriginals" class="tool-button" type="button"><i data-lucide="plus"></i><span>批量添加</span></button>
    </div>
    </div>
@@ -114,6 +119,10 @@ export function renderMainEditorSections() {
 
 export function renderMainEditorDialogs() {
  return `<dialog id="batchDialog" class="main-edit-dialog" aria-labelledby="batchTitle"><div class="dialog-head"><strong id="batchTitle">批量添加原始节点</strong><button id="closeBatch" type="button" class="icon-button" aria-label="关闭">×</button></div><form id="batchForm" class="dialog-body"><div class="main-field"><label for="batchValue">节点 / 订阅源（每行一条）</label><textarea id="batchValue" spellcheck="false" placeholder="vless://...&#10;https://example.com/sub"></textarea></div><p class="main-help">追加和覆盖都必须填写节点。删除节点请使用列表中的删除操作。追加、覆盖及 TXT 导入自动跳过连接配置相同的节点，忽略名称和参数顺序差异；已有节点保留原名称、启用状态和关联。追加保留当前节点，覆盖仅保留输入中的连接并合并重复关联，移除其他旧节点及其关联；修改现有节点请使用列表中的“编辑”。追加或覆盖后立即保存并更新订阅，可在历史版本中查看和还原原始节点。</p><p id="batchError" class="main-error" role="alert"></p><div class="dialog-actions"><button type="submit" value="replace" class="tool-button">覆盖并生效</button><button type="submit" value="append" class="primary-button">追加并生效</button></div></form></dialog>
+ <dialog id="originalTextDialog" class="main-edit-dialog" aria-labelledby="originalTextTitle"><div class="dialog-head"><strong id="originalTextTitle">原始节点文本</strong><button id="closeOriginalText" class="icon-button" type="button" aria-label="关闭">×</button></div>
+  <form id="originalTextForm" class="dialog-body"><div class="main-field"><label for="originalTextValue">完整链接（每行一条）</label><textarea id="originalTextValue" rows="12" spellcheck="false"></textarea></div>
+   <p class="main-help">行序就是订阅顺序。保存后同步更新卡片和关联，删除行会移除对应节点。</p><p id="originalTextError" class="main-error" role="alert"></p>
+   <div class="dialog-actions"><button id="cancelOriginalText" class="tool-button" type="button">取消</button><button class="primary-button" type="submit">保存并生效</button></div></form></dialog>
  <dialog id="nodeViewDialog" class="main-edit-dialog" aria-labelledby="nodeViewTitle"><div class="dialog-head"><strong id="nodeViewTitle">完整链接</strong><button id="closeNodeView" type="button" class="icon-button" aria-label="关闭">×</button></div><div class="dialog-body"><div class="main-field"><label for="nodeViewValue">完整链接</label><textarea id="nodeViewValue" readonly spellcheck="false"></textarea></div><div class="dialog-actions"><button id="copyNodeView" class="primary-button" type="button">复制链接</button></div></div></dialog>
  <dialog id="endpointDialog" class="main-edit-dialog" aria-labelledby="endpointTitle">
   <div class="dialog-head"><strong id="endpointTitle">添加优选地址</strong><button id="closeEndpoint" class="icon-button" type="button" aria-label="关闭">×</button></div>
