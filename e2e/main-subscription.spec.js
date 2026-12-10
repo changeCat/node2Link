@@ -874,15 +874,21 @@ test('original text and drag order stay in sync while counting disabled nodes an
   await expect(cards.locator('strong')).toHaveText(['Updated', '订阅源', 'Main-HY2']);
   await expect(cards.first().getByRole('switch')).toHaveAttribute('aria-checked', 'false');
   await expect(page.locator('#originalStates')).toHaveText('启用 1 · 停用 1');
-  const probe = cards.first().getByRole('button', { name: '测试连通性' });
-  await probe.click();
-  await expect(cards.first().getByRole('status')).toContainText('TCP 已连接');
-  const hy2Probe = cards.nth(2).getByRole('button', { name: '测试连通性' });
-  await hy2Probe.click();
-  await expect(cards.nth(2).getByRole('status')).toContainText('UDP 端口开放');
+  await expect(cards.getByRole('button', { name: '测试连通性' })).toHaveCount(0);
+  const { revision } = JSON.parse(await page.locator('#page-data-home').textContent());
+  async function probePort(card) {
+   const id = await card.getAttribute('data-display-id');
+   return page.evaluate(async payload => {
+    const response = await fetch('/api/originals/test-port', {
+     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    });
+    if (!response.ok) throw new Error('Port test failed: HTTP ' + response.status);
+    return (await response.json()).message;
+   }, { id, revision });
+  }
+  expect(await probePort(cards.first())).toContain('TCP 已连接');
+  expect(await probePort(cards.nth(2))).toContain('UDP 端口开放');
   await new Promise(resolve => listener.close(resolve));
-  await probe.click();
-  await expect(cards.first().getByRole('status')).toContainText('TCP 连接失败');
-  await expect(cards.nth(1).locator('[data-test-original]')).toHaveCount(0);
+  expect(await probePort(cards.first())).toContain('TCP 连接失败');
  } finally { udp.close(); if (listener.listening) listener.close(); }
 });

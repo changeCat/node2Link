@@ -39,7 +39,7 @@
 1. 在探测主机上准备 Node.js 22 或更高版本和本仓库代码，将随机密钥保存在该进程的环境变量 `UDP_PROBE_TOKEN` 中。
 2. 在仓库目录执行 `node scripts/udp-probe-server.mjs` 并保持运行。服务默认监听 `127.0.0.1:8789`，可通过 `UDP_PROBE_PORT` 修改端口。
 3. 使用 HTTPS 反向代理将自己的 `https://probe.example.com/probe` 转发到 `http://127.0.0.1:8789/probe`，保留请求头。
-4. 在 Worker 的变量中将 `UDP_PROBE_URL` 设为上述完整 HTTPS 地址，将同一密钥保存为 Worker Secret `UDP_PROBE_TOKEN`。部署后，在原始节点卡片点击 **测试连通性**。
+4. 在 Worker 的变量中将 `UDP_PROBE_URL` 设为上述完整 HTTPS 地址，将同一密钥保存为 Worker Secret `UDP_PROBE_TOKEN`。部署后，可登录并向 `POST /api/originals/test-port` 提交原始节点的 `id` 和当前列表的 `revision` 验证结果。
 
 ## 全新配置
 

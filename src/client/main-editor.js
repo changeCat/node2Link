@@ -3,6 +3,8 @@ import { reorderCards, attachCardSorting } from './main-card-sorting.js';
 import { subscriptionCard, subscriptionNodeDetails } from './subscription-card.js';
 import { compileMainConfig, legacyMainConfig, mainId, mainLines, mainNodeName, isMainNode, isMainSource, originalText, normalizeMainAddress, normalizeMainConfig, MAIN_HTTPS_PORTS, MAIN_HTTP_PORTS, reconcileMainEndpoints, importMainOriginals } from '../shared/main-subscription.js';
 
+const showOriginalPortTest = false;
+
 export function initializeMainEditor(pageData, { showToast, askMainConfirm, copyText }) {
  const el = id => document.getElementById(id);
  const esc = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -68,7 +70,7 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
   el('originalList').innerHTML = nodes.slice(0, originalLimit).map(node => {
    const details = subscriptionNodeDetails(node.content);
    const checkbox = `<input type="checkbox" data-select-original="${esc(node.id)}" aria-label="选择 ${esc(node.name)}" ${selectedOriginals.has(node.id) ? 'checked' : ''}>`;
-   const testButton = isMainNode(node.content) ? `<button type="button" class="tool-button" data-test-original="${esc(node.id)}">测试连通性</button>` : '';
+   const testButton = showOriginalPortTest && isMainNode(node.content) ? `<button type="button" class="tool-button" data-test-original="${esc(node.id)}">测试连通性</button>` : '';
    const actions = `<button type="button" class="tool-button" data-edit-original="${esc(node.id)}">编辑</button><button type="button" class="tool-button" data-view-original="${esc(node.id)}">查看</button><button type="button" class="tool-button danger-button" data-delete-original="${esc(node.id)}">删除</button>`;
    return '<article class="main-node-row subscription-card" data-display-id="' + esc(node.id) + '">' + subscriptionCard({ ...details, dragHandle: sortHandle(node.name), name: isMainSource(node.content) ? '订阅源' : node.name, checkbox, actions, addressAction: testButton, detail: testButton ? '<span data-test-result role="status" class="main-help"></span>' : '', toggle: enableSwitch('original', node, node.name) }) + '</article>';
   }).join('') || '<p class="main-empty">没有匹配的节点，可点击“批量添加”添加节点或订阅源。</p>';
