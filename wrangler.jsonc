@@ -8,11 +8,11 @@
     "run_worker_first": ["/*", "!/assets/*"]
   },
   "keep_vars": true,
-  // Inherit the two bindings selected on this Worker in the dashboard.
+  // Preserve existing dashboard settings by type, including on a Worker
+  // whose storage bindings have not been configured yet.
   "unsafe": {
-    "bindings": [
-      { "name": "DB", "type": "inherit" },
-      { "name": "KV", "type": "inherit" }
-    ]
+    "metadata": {
+      "keep_bindings": ["d1", "kv_namespace", "plain_text", "json", "secret_text", "secret_key"]
+    }
   }
 }

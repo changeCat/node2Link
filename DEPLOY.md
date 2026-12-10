@@ -6,10 +6,10 @@
 
 ## 从现有 Pages 迁移
 
-1. 在同一 Cloudflare 账户的 **Workers 和 Pages → 创建应用程序** 中新建 Worker，先部署控制台的初始 Worker。默认名称为 `node2link`，若使用其他名称，请同步修改 [wrangler.jsonc](wrangler.jsonc) 的 `name`。
+1. 在同一 Cloudflare 账户的 **Workers 和 Pages → 创建应用程序** 中新建 Worker，或选择已创建的目标 Worker。首次可直接发布代码，再配置绑定。仓库默认名称为 `node2link`，本地发布时请确认目标名称与 [wrangler.jsonc](wrangler.jsonc) 的 `name` 一致。
 2. 打开**新 Worker → 绑定**，手动添加 D1 数据库绑定 `DB`、KV 命名空间绑定 `KV`，分别选择旧 Pages 生产绑定指向的同一资源，并保存部署。绑定名区分大小写。迁移已有数据无需执行 SQL。
 3. 在**新 Worker → 设置 → 变量和机密**中，按旧 Pages 生产环境原样设置应用变量。加密值从原密码或密钥管理器重新填写。将密码、Token 和 `SESSION_SECRET` 保存为 Secret。
-4. 在**设置 → 构建**连接 GitHub 仓库，生产分支选 `main`，根目录选仓库根目录。构建命令填 `npm run workers:build`，部署命令填 `npm run deploy`。Git 发布继承目标 Worker 上已配置的 `DB`、`KV`、运行时变量和机密。
+4. 在**设置 → 构建**连接 GitHub 仓库，生产分支选 `main`，根目录选仓库根目录。构建命令填 `npm run workers:build`，部署命令填 `npm run deploy`。后续发布保留控制台已有的 D1、KV、运行时变量和机密。应用读写数据前需要完成第 2、3 步。
 5. 打开新 Worker 的 `/login`，核对原有节点、分享和订阅内容。可以把原订阅链接的域名替换为新域名进行验证，保留完整路径。两端访问同一份生产数据，在任一端保存配置都会影响另一端。需要沿用已有自定义域名时，验证成功后再安排域名切换。
 
 全新空库才需要在 D1 控制台依次执行 [0001_storage.sql](migrations/0001_storage.sql) 和 [0002_request_scope_index.sql](migrations/0002_request_scope_index.sql)。运行时代码不会自动建表或升级 schema。

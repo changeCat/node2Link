@@ -72,7 +72,7 @@
 
 ### Cloudflare Workers
 
-先在新 Worker 的控制台中手动添加 `DB` 和 `KV` 绑定，选择原有 D1 数据库和 KV 命名空间。在“变量和机密”中填写原有的 `ADMIN_PASSWORD`、`SESSION_SECRET` 等值。后续 Git 发布沿用这些设置。
+首次代码发布可以在空 Worker 上完成。使用应用前，在该 Worker 控制台手动添加 `DB` 和 `KV` 绑定，选择原有 D1 数据库和 KV 命名空间，并在“变量和机密”中填写原有的 `ADMIN_PASSWORD`、`SESSION_SECRET` 等值。后续 Git 发布沿用这些设置。
 
 Git 集成的构建配置使用：
 
