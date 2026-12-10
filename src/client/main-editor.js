@@ -97,7 +97,7 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
    const label = endpoint.label || endpoint.address;
    const address = (endpoint.address.includes(':') ? '[' + endpoint.address + ']' : endpoint.address) + ':' + endpoint.port;
    const association = '应用到 ' + endpoint.originalIds.length + ' 个节点：' + endpoint.originalIds.map(id => names.get(id) || '【原始节点已移除，请重新选择】').join('、');
-   const actions = `<button type="button" class="tool-button" data-edit-endpoint="${esc(endpoint.id)}">编辑关联</button><button type="button" class="tool-button danger-button" data-delete-endpoint="${esc(endpoint.id)}">删除</button>`;
+   const actions = `<button type="button" class="tool-button" data-edit-endpoint="${esc(endpoint.id)}">编辑</button><button type="button" class="tool-button danger-button" data-delete-endpoint="${esc(endpoint.id)}">删除</button>`;
    const protocol = [...new Set(endpoint.originalIds.map(id => protocols.get(id)).filter(Boolean))].join(' / ') || '未关联';
    const detail = `<p class="subscription-card-detail" title="${esc(association)}">${esc(association)}</p>`;
    return '<article class="main-node-row main-endpoint-row subscription-card" data-display-id="' + esc(endpoint.id) + '">' + subscriptionCard({ name: label, dragHandle: sortHandle(label), protocol, address, port: endpoint.port, detail, actions, toggle: enableSwitch('endpoint', endpoint, label) }) + '</article>';
