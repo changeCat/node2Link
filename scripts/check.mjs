@@ -13,5 +13,5 @@ for (const file of [...(await Promise.all(['src', 'scripts', 'test', 'e2e'].map(
 }
 
 // Validate module resolution/exports as well as individual file syntax.
-await build({ entryPoints: ['src/worker/index.js'], bundle: true, write: false, format: 'esm', external: ['cloudflare:sockets'], platform: 'browser', target: 'es2022', logLevel: 'warning' });
+await build({ entryPoints: ['src/worker/app.js'], bundle: true, write: false, format: 'esm', external: ['cloudflare:sockets'], platform: 'browser', target: 'es2022', logLevel: 'warning' });
 console.log('Source syntax and Worker module graph verified.');

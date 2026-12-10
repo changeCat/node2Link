@@ -68,7 +68,7 @@ const define = {
 
 await Promise.all([
 	build({
-		entryPoints: [pathOf(new URL('src/worker/index.js', root))],
+		entryPoints: [pathOf(new URL('src/worker/app.js', root))],
 		outfile: pathOf(new URL('worker.js', dist)),
 		bundle: true,
 		format: 'esm',
