@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { build } from 'esbuild';
 
@@ -14,6 +14,4 @@ for (const file of [...(await Promise.all(['src', 'scripts', 'test', 'e2e'].map(
 
 // Validate module resolution/exports as well as individual file syntax.
 await build({ entryPoints: ['src/worker/index.js'], bundle: true, write: false, format: 'esm', external: ['cloudflare:sockets'], platform: 'browser', target: 'es2022', logLevel: 'warning' });
-const routes = JSON.parse(await readFile('public/_routes.json', 'utf8'));
-if (!routes.exclude.includes('/assets/*')) throw new Error('Pages static asset routing is required');
 console.log('Source syntax and Worker module graph verified.');

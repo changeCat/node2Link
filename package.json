@@ -7,7 +7,9 @@
     "dev": "npm run build && node scripts/local-server.mjs",
     "check": "node scripts/check.mjs",
     "test": "node --test",
-    "pages:build": "npm run check && npm test && npm run build && npm run smoke",
+    "workers:build": "npm run check && npm test && npm run build && npm run smoke",
+    "deploy": "wrangler deploy",
+    "deploy:check": "wrangler deploy --dry-run",
     "smoke": "node scripts/smoke.mjs",
     "test:e2e": "playwright test",
     "benchmark": "node scripts/benchmark-storage.mjs",
@@ -19,6 +21,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "wrangler": "4.172.1"
   }
 }

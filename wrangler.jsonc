@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "node2link",
+  "main": "dist/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist/public",
+    "run_worker_first": ["/*", "!/assets/*"]
+  },
+  "keep_vars": true,
+  // Inherit the two bindings selected on this Worker in the dashboard.
+  "unsafe": {
+    "bindings": [
+      { "name": "DB", "type": "inherit" },
+      { "name": "KV", "type": "inherit" }
+    ]
+  }
+}

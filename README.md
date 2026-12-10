@@ -1,10 +1,10 @@
 # Node2Link 订阅管理
 
-这是一个以 Cloudflare Pages Git 集成为主要部署方式的节点与订阅汇聚工具。管理端使用账号密码登录，不再使用 `域名/token` 或 `?token=` 进入管理页；`TOKEN` 只作为主订阅入口，确保已有设备无需修改订阅地址。
+这是一个使用 Cloudflare Workers 部署的节点与订阅汇聚工具。管理端使用账号密码登录，不再使用 `域名/token` 或 `?token=` 进入管理页；`TOKEN` 只作为主订阅入口，确保已有设备无需修改订阅地址。
 
-模块划分和 D1/KV 一致性边界见 [架构与存储](ARCHITECTURE.md)。Pages Git 自动部署方式和现有环境变量不变；运行时必须同时绑定 D1 `DB` 和 KV `KV`。
+模块划分和 D1/KV 一致性边界见 [架构与存储](ARCHITECTURE.md)。Workers Builds 支持从 Git 自动发布。迁移时将 D1 `DB` 和 KV `KV` 绑定到原资源，并在 Worker 中设置原有运行时变量和机密。
 
-**全新存储配置：** 当前版本要求同时绑定空 D1 `DB` 和空 KV `KV`，不包含历史 KV 格式的迁移或回退。首次部署前先在 D1 控制台手工执行 `migrations/0001_storage.sql`，再执行 `migrations/0002_request_scope_index.sql` 建立请求查询索引，随后登录并添加数据。
+**首次使用空库**时，先在 D1 控制台手工执行 `migrations/0001_storage.sql`，再执行 `migrations/0002_request_scope_index.sql` 建立请求查询索引。复用当前 Pages 的生产数据时直接绑定原资源即可。
 
 ## 功能
 
@@ -70,25 +70,25 @@
 
 获取订阅的 Telegram 通知会显示具体的主订阅名称或分享名称。
 
-### Pages
+### Cloudflare Workers
 
-在 Pages 项目的“设置 → 绑定”中保留变量名为 `KV` 的 KV 命名空间，再创建或选择一个 D1 数据库并以 `DB` 绑定。绑定变化后重新部署一次；首次部署前在 D1 控制台手工执行 `migrations/0001_storage.sql`。然后在“变量和机密”中保留 `ADMIN_PASSWORD`、`SESSION_SECRET` 等原配置。
+先在新 Worker 的控制台中手动添加 `DB` 和 `KV` 绑定，选择原有 D1 数据库和 KV 命名空间。在“变量和机密”中填写原有的 `ADMIN_PASSWORD`、`SESSION_SECRET` 等值。后续 Git 发布沿用这些设置。
 
 Git 集成的构建配置使用：
 
 ```text
-Build command: npm run pages:build
-Build output directory: dist
-Root directory: 留空
+Build command: npm run workers:build
+Deploy command: npm run deploy
+Production branch: main
 ```
 
-完整的全新配置、自动部署和验证步骤见 [Cloudflare Pages 部署手册](DEPLOY.md)。
+复用原有数据、配置自动部署和验证新域名的步骤见 [Cloudflare Workers 部署手册](DEPLOY.md)。
 
-项目会将模块化 Worker 源码打包到 `dist/_worker.js`，公共 CSS、精简后的 Lucide 图标和 QRCode 放在 `dist/assets`。静态资源绕过 Worker 并由 Pages 缓存；管理页面、API 和订阅响应继续禁止缓存。
+服务端入口打包到 `dist/worker.js`。Workers Static Assets 从 `dist/public` 提供原路径 `/assets/*` 的 CSS 和脚本。管理页面、API 和订阅由 Worker 处理。
 
 分享列表从 D1 metadata 读取摘要，常规分享详情直接按主键从 D1 读取；仅接近 D1 行上限的极端正文再按指针从 KV 精确读取。普通订阅不执行 KV List。API 节点由 D1 范围查询一次取回，请求统计由 D1 分组汇总，明细按订阅和日志游标读取。管理页面响应包含 `Server-Timing`，可在浏览器开发者工具中查看 Worker 总处理时间。
 
-开发验证可运行 `npm run pages:build`。安装浏览器（`npx playwright install chromium`）后，运行 `npm run test:e2e` 检查桌面和手机交互；`npm run benchmark` 查看本地 D1/KV 操作数。浏览器测试由 GitHub Actions 单独执行，不改变 Pages 的构建命令。
+开发验证可运行 `npm run workers:build`。安装浏览器（`npx playwright install chromium`）后，运行 `npm run test:e2e` 检查桌面和手机交互；`npm run benchmark` 查看本地 D1/KV 操作数。浏览器测试由 GitHub Actions 单独执行。
 
 ## 使用方式
 

@@ -23,7 +23,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Check and build
-        run: npm run pages:build
+        run: npm run workers:build
+      - name: Validate Workers deployment package
+        run: npm run deploy:check
   browser:
     runs-on: ubuntu-latest
     steps:

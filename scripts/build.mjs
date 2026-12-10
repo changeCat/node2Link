@@ -5,7 +5,8 @@ import { build } from 'esbuild';
 
 const root = new URL('../', import.meta.url);
 const dist = new URL('dist/', root);
-const assets = new URL('dist/assets/', root);
+const publicOutput = new URL('public/', dist);
+const assets = new URL('assets/', publicOutput);
 const pathOf = url => fileURLToPath(url);
 // Capture this build's time once, regardless of the host's local timezone.
 const buildStartedAt = new Date();
@@ -15,7 +16,7 @@ if (new URL('../', dist).href !== root.href || !pathOf(dist).endsWith('dist' + (
 }
 await rm(dist, { recursive: true, force: true });
 await mkdir(assets, { recursive: true });
-await cp(new URL('public/', root), dist, { recursive: true });
+await cp(new URL('public/', root), publicOutput, { recursive: true });
 await cp(
 	new URL('node_modules/@keeex/qrcodejs-kx/qrcode.min.js', root),
 	new URL('qrcode.min.js', assets)
@@ -68,7 +69,7 @@ const define = {
 await Promise.all([
 	build({
 		entryPoints: [pathOf(new URL('src/worker/index.js', root))],
-		outfile: pathOf(new URL('_worker.js', dist)),
+		outfile: pathOf(new URL('worker.js', dist)),
 		bundle: true,
 		format: 'esm',
 		external: ['cloudflare:sockets'],

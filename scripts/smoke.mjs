@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import worker from '../dist/_worker.js';
+import worker from '../dist/worker.js';
 import { MemoryKV } from './lib/memory-kv.mjs';
 import { MemoryD1 } from './lib/memory-d1.mjs';
 
@@ -29,7 +29,7 @@ for (const path of ['/', '/settings', '/shares', '/requests', '/api-subscription
 		if (src) assets.add(src[1].split('/').at(-1));
 	}
 }
-for (const asset of assets) new Function(await readFile(new URL('../dist/assets/' + asset, import.meta.url), 'utf8'));
+for (const asset of assets) new Function(await readFile(new URL('../dist/public/assets/' + asset, import.meta.url), 'utf8'));
 for (const required of ['home.js', 'settings.js', 'shares.js', 'generated-nodes.js', 'requests.js', 'dashboard.js']) assert.ok(assets.has(required), required);
 
 const manual = 'trojan://manual@manual.example.com:443#Manual';

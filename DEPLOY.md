@@ -1,29 +1,18 @@
-# Cloudflare Pages 全新部署
+# Cloudflare Workers 部署
 
-本项目使用 Cloudflare Pages Git 集成。推送 `main` 后执行 `npm run pages:build`，成功后自动发布 `dist`。
+本项目使用 Workers Builds 从 GitHub 的 `main` 分支发布。迁移时保留原 Pages 项目和域名，先用新 Worker 的 `workers.dev` 地址验证。
 
 每次构建开始时自动取当前北京时间（`Asia/Shanghai`），生成精确到秒的版本号，例如 `20261024220000`。版本号写入本次 Worker 构建产物，并在构建日志与管理页面设置按钮附近显示；同一提交重新构建也会按新的构建时间生成，无需手动维护版本号或配置版本环境变量。页面刷新不会改变版本号，下一次构建发布成功后刷新页面即可看到新版本。
 
-## 必需绑定
+## 从现有 Pages 迁移
 
-生产环境必须同时提供以下绑定，变量名区分大小写：
+1. 在同一 Cloudflare 账户的 **Workers 和 Pages → 创建应用程序** 中新建 Worker，先部署控制台的初始 Worker。默认名称为 `node2link`，若使用其他名称，请同步修改 [wrangler.jsonc](wrangler.jsonc) 的 `name`。
+2. 打开**新 Worker → 绑定**，手动添加 D1 数据库绑定 `DB`、KV 命名空间绑定 `KV`，分别选择旧 Pages 生产绑定指向的同一资源，并保存部署。绑定名区分大小写。迁移已有数据无需执行 SQL。
+3. 在**新 Worker → 设置 → 变量和机密**中，按旧 Pages 生产环境原样设置应用变量。加密值从原密码或密钥管理器重新填写。将密码、Token 和 `SESSION_SECRET` 保存为 Secret。
+4. 在**设置 → 构建**连接 GitHub 仓库，生产分支选 `main`，根目录选仓库根目录。构建命令填 `npm run workers:build`，部署命令填 `npm run deploy`。Git 发布继承目标 Worker 上已配置的 `DB`、`KV`、运行时变量和机密。
+5. 打开新 Worker 的 `/login`，核对原有节点、分享和订阅内容。可以把原订阅链接的域名替换为新域名进行验证，保留完整路径。两端访问同一份生产数据，在任一端保存配置都会影响另一端。需要沿用已有自定义域名时，验证成功后再安排域名切换。
 
-- D1 database binding：`DB`
-- KV namespace binding：`KV`
-
-绑定由你在 Cloudflare Dashboard 中手动创建。保存或更换绑定后，需要重新部署一次，新的 Worker 才能使用它们。缺少绑定或绑定类型错误时，应用返回 503 并指出不可用的 D1 或 KV。
-
-首次部署前在 D1 控制台依次执行 [0001_storage.sql](migrations/0001_storage.sql) 和 [0002_request_scope_index.sql](migrations/0002_request_scope_index.sql)。已有数据库可单独执行第二个脚本，为已有和新增请求建立分页索引。该索引仅优化查询，未建索引时也能读取旧记录。运行时代码不会执行 DDL、自动建表或升级 schema；以后新增 migration 时也必须先手工执行，再部署依赖该结构的代码。
-
-## Pages 构建配置
-
-```text
-Production branch: main
-Framework preset: None
-Build command: npm run pages:build
-Build output directory: dist
-Root directory: 留空
-```
+全新空库才需要在 D1 控制台依次执行 [0001_storage.sql](migrations/0001_storage.sql) 和 [0002_request_scope_index.sql](migrations/0002_request_scope_index.sql)。运行时代码不会自动建表或升级 schema。
 
 ## 环境变量
 
@@ -39,7 +28,7 @@ Root directory: 留空
 - `TGTOKEN`、`TGID`
 - `WARP`
 
-不要把密码、Token、KV ID 或 D1 ID提交到仓库。
+业务变量直接配置在 Worker 运行环境中。不要把密码、Token 或生产资源 ID 提交到仓库。
 
 `LINK` 在尚未通过页面保存主订阅时作为初始只读正文；`LINKSUB` 会继续附加到主订阅来源。页面保存主订阅后，以保存内容为准。
 
@@ -83,15 +72,15 @@ KV 只保存：
 
 ```bash
 npm ci
-npm run pages:build
+npm run workers:build
 npm run test:e2e
 ```
 
 发布后检查：
 
 1. `/login` 返回登录页面。
-2. 登录、保存主订阅和读取订阅均成功。
-3. 普通分享可以创建、修改、暂停、恢复、重置和删除。
+2. 使用原登录凭据核对主订阅、分享链接和当前正文。在测试资源上验证写入。
+3. 在测试资源上确认普通分享可以创建、修改、暂停、恢复、重置和删除。
 4. `/dashboard` 和 `/requests` 正常加载。
 5. D1 两张表及索引已由 migration 手工创建。
 6. KV 中只出现 `blob.main.*`；只有极端大分享才出现 `blob.share.*`。
@@ -100,7 +89,7 @@ npm run test:e2e
 
 ### 返回 D1 或 KV 绑定不可用
 
-检查当前 Production 部署的 Bindings，确认 `DB` 指向 D1 数据库、`KV` 指向 KV 命名空间，变量名大小写完全一致，然后重新部署最新提交。
+在目标 Worker 的“绑定”中确认 `DB` 和 `KV` 的名称、类型和所选资源。保存部署绑定后，再重试 Git 发布。
 
 ### D1 读取或写入失败
 
@@ -110,9 +99,9 @@ npm run test:e2e
 
 空数据库首次部署时属于正常状态。登录后重新添加数据即可。环境变量 `TOKEN`、`LINK` 等仍会作为初始配置生效。
 
-### Pages 构建失败
+### Workers 构建失败
 
-在部署日志中定位 `check`、`test`、`build` 或 `smoke` 的失败步骤。本地修复并通过 `npm run pages:build` 后再推送。
+在部署日志中定位 `check`、`test`、`build` 或 `smoke` 的失败步骤。本地使用 `npm run workers:build` 复现，再运行 `npm run deploy:check` 离线验证部署包。
 
 
 ### 自定义转换与默认回退
