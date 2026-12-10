@@ -15,7 +15,7 @@ export async function handleOriginalPortTest(request, env) {
  const current = record.config || legacyMainConfig(record.exists ? record.content : env.LINK || '');
  const node = current.originals.find(item => item.id === id);
  if (!node) return jsonResponse({ message: '原始节点不存在。' }, 404);
- return jsonResponse({ message: await testNodePort(node.content, env.connectTCP) });
+ return jsonResponse({ message: await testNodePort(node.content, env) });
 }
 
 export async function handleMainPage(request, env, runtime, ctx, timings) {

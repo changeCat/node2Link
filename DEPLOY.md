@@ -32,6 +32,15 @@
 
 `LINK` 在尚未通过页面保存主订阅时作为初始只读正文；`LINKSUB` 会继续附加到主订阅来源。页面保存主订阅后，以保存内容为准。
 
+## UDP 端口探测
+
+线上 Worker 的 TCP 检查由 Worker 自己发起。要启用 UDP 检查，需要一台能够向节点发送 UDP 的主机。探测服务每次只向保存的地址和端口发送一个包，HY2 使用 QUIC 版本协商探测。Worker 仅向服务传递目标主机、端口和探测类型。
+
+1. 在探测主机上准备 Node.js 22 或更高版本和本仓库代码，将随机密钥保存在该进程的环境变量 `UDP_PROBE_TOKEN` 中。
+2. 在仓库目录执行 `node scripts/udp-probe-server.mjs` 并保持运行。服务默认监听 `127.0.0.1:8789`，可通过 `UDP_PROBE_PORT` 修改端口。
+3. 使用 HTTPS 反向代理将自己的 `https://probe.example.com/probe` 转发到 `http://127.0.0.1:8789/probe`，保留请求头。
+4. 在 Worker 的变量中将 `UDP_PROBE_URL` 设为上述完整 HTTPS 地址，将同一密钥保存为 Worker Secret `UDP_PROBE_TOKEN`。部署后，在原始节点卡片点击 **测试连通性**。
+
 ## 全新配置
 
 当前代码按空 D1 和空 KV 工作，不读取或迁移历史 KV 格式。首次发布后：

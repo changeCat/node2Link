@@ -1,6 +1,7 @@
 import { setOriginals } from './main-helpers.js';
 import { test, expect } from '@playwright/test';
 import { createServer } from 'node:net';
+import { createSocket } from 'node:dgram';
 import { readFile } from 'node:fs/promises';
 const first = 'vless://uuid@origin.example.com:443?security=tls&type=ws&host=origin.example.com&sni=origin.example.com&path=%2Fws#Main-HK';
 const second = 'hysteria2://secret@origin2.example.com:443?sni=origin2.example.com#Main-HY2';
@@ -850,9 +851,13 @@ test('original text and drag order stay in sync while counting disabled nodes an
  const listener = createServer(socket => socket.end());
  await new Promise(resolve => listener.listen(0, '127.0.0.1', resolve));
  const tcp = 'vless://id@127.0.0.1:' + listener.address().port + '#Local';
+ const udp = createSocket('udp4');
+ await new Promise(resolve => udp.bind(0, '127.0.0.1', resolve));
+ udp.on('message', (_, sender) => udp.send('reply', sender.port, sender.address));
+ const hy2 = 'hy2://secret@127.0.0.1:' + udp.address().port + '#Main-HY2';
  const source = 'https://source.example/list';
  try {
-  await setOriginals(page, [tcp, second, source].join('\n'));
+  await setOriginals(page, [tcp, hy2, source].join('\n'));
   await page.locator('[data-toggle-original]').first().click();
   await expect(page.locator('#originalStats')).toHaveText('共 2 个 · 启用 1 · 停用 1');
   await expect(page.locator('#originalSaveStatus')).toHaveText('原始节点已保存');
@@ -860,9 +865,9 @@ test('original text and drag order stay in sync while counting disabled nodes an
   await dragCardBefore(page, cards.nth(1), cards.first(), isMobile);
   await expect(cards.first().locator('strong')).toHaveText('Main-HY2');
   await page.locator('#editOriginalText').click();
-  await expect(page.locator('#originalTextValue')).toHaveValue([second, tcp, source].join('\n'));
+  await expect(page.locator('#originalTextValue')).toHaveValue([hy2, tcp, source].join('\n'));
   const renamed = tcp.replace('#Local', '#Updated');
-  await page.locator('#originalTextValue').fill([renamed, source, second].join('\n'));
+  await page.locator('#originalTextValue').fill([renamed, source, hy2].join('\n'));
   await page.locator('#originalTextForm button[type=submit]').click();
   await expect(page.locator('#originalTextDialog')).not.toBeVisible();
   await page.reload();
@@ -872,11 +877,12 @@ test('original text and drag order stay in sync while counting disabled nodes an
   const probe = cards.first().getByRole('button', { name: '测试连通性' });
   await probe.click();
   await expect(cards.first().getByRole('status')).toContainText('TCP 已连接');
+  const hy2Probe = cards.nth(2).getByRole('button', { name: '测试连通性' });
+  await hy2Probe.click();
+  await expect(cards.nth(2).getByRole('status')).toContainText('UDP 端口开放');
   await new Promise(resolve => listener.close(resolve));
   await probe.click();
   await expect(cards.first().getByRole('status')).toContainText('TCP 连接失败');
   await expect(cards.nth(1).locator('[data-test-original]')).toHaveCount(0);
-  await cards.nth(2).locator('[data-test-original]').click();
-  await expect(cards.nth(2).getByRole('status')).toContainText('UDP');
- } finally { if (listener.listening) listener.close(); }
+ } finally { udp.close(); if (listener.listening) listener.close(); }
 });

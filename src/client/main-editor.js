@@ -365,7 +365,7 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
   if (button.dataset.testOriginal) {
    button.disabled = true;
    const status = button.closest('article').querySelector('[data-test-result]');
-   status.textContent = '正在测试 TCP 连通性…';
+   status.textContent = '正在测试目标端口…';
    try {
     const response = await fetch('/api/originals/test-port', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, revision }) });
     const data = await response.json();

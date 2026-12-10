@@ -9,10 +9,12 @@ import worker from '../dist/worker.js';
 
 import { MemoryKV } from './lib/memory-kv.mjs';
 import { MemoryD1 } from './lib/memory-d1.mjs';
+import { probeUdp } from './lib/udp-probe.mjs';
 
 const distDirectory = resolve(fileURLToPath(new URL('../dist/public/', import.meta.url)));
 const port = Number(process.env.NODE2LINK_DEV_PORT || 8788);
 const env = {
+ probeUdp,
  connectTCP({ hostname, port }) {
   const socket = createConnection({ host: hostname, port });
   return {
