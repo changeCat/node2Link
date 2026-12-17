@@ -1,7 +1,7 @@
 import { originalCounts, originalsFromText } from '../shared/originals.js';
-import { reorderCards, attachCardSorting } from './main-card-sorting.js';
+import { reorderCards, withoutCards, attachCardSorting } from './main-card-sorting.js';
 import { subscriptionCard, subscriptionNodeDetails } from './subscription-card.js';
-import { compileMainConfig, legacyMainConfig, mainId, mainLines, mainNodeName, isMainNode, isMainSource, originalText, normalizeMainAddress, normalizeMainConfig, MAIN_HTTPS_PORTS, MAIN_HTTP_PORTS, reconcileMainEndpoints, importMainOriginals } from '../shared/main-subscription.js';
+import { compileMainConfig, legacyMainConfig, mainId, mainLines, mainNodeName, mainNodeProtocol, isMainNode, isMainSource, originalText, normalizeMainAddress, normalizeMainConfig, MAIN_HTTPS_PORTS, MAIN_HTTP_PORTS, reconcileMainEndpoints, importMainOriginals } from '../shared/main-subscription.js';
 
 const showOriginalPortTest = false;
 
@@ -27,7 +27,7 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
  function snapshot(value = config) {
   const normalized = {
    version: value.version,
-   originals: value.originals.map(({ id, content, enabled = true }) => ({ id, content, enabled })),
+   originals: value.originals.map(({ id, content, enabled = true, rowStart }) => ({ id, content, enabled, rowStart })),
    endpoints: value.endpoints.map(({ id, address, port, label, enabled, originalIds }) => ({ id, address, port, label, enabled, originalIds }))
   };
   return JSON.stringify({ config: normalized, text: originalText(normalized) });
@@ -71,8 +71,9 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
    const details = subscriptionNodeDetails(node.content);
    const checkbox = `<input type="checkbox" data-select-original="${esc(node.id)}" aria-label="选择 ${esc(node.name)}" ${selectedOriginals.has(node.id) ? 'checked' : ''}>`;
    const testButton = showOriginalPortTest && isMainNode(node.content) ? `<button type="button" class="tool-button" data-test-original="${esc(node.id)}">测试连通性</button>` : '';
+   const rowButton = node.id === config.originals[0].id ? '' : `<button type="button" class="row-break" data-row-break="${esc(node.id)}" title="${node.rowStart ? '与上一行合并' : '从此节点开始新的一行'}">${node.rowStart ? '取消换行' : '换行'}</button>`;
    const actions = `<button type="button" class="tool-button" data-edit-original="${esc(node.id)}">编辑</button><button type="button" class="tool-button" data-view-original="${esc(node.id)}">查看</button><button type="button" class="tool-button danger-button" data-delete-original="${esc(node.id)}">删除</button>`;
-   return '<article class="main-node-row subscription-card" data-display-id="' + esc(node.id) + '">' + subscriptionCard({ ...details, dragHandle: sortHandle(node.name), name: isMainSource(node.content) ? '订阅源' : node.name, checkbox, actions, addressAction: testButton, detail: testButton ? '<span data-test-result role="status" class="main-help"></span>' : '', toggle: enableSwitch('original', node, node.name) }) + '</article>';
+   return '<article class="main-node-row subscription-card' + (node.rowStart ? ' row-start' : '') + '" data-display-id="' + esc(node.id) + '">' + subscriptionCard({ ...details, dragHandle: sortHandle(node.name), name: isMainSource(node.content) ? '订阅源' : node.name, checkbox, actions, addressAction: testButton + rowButton, detail: testButton ? '<span data-test-result role="status" class="main-help"></span>' : '', toggle: enableSwitch('original', node, node.name) }) + '</article>';
   }).join('') || '<p class="main-empty">没有匹配的节点，可点击“批量添加”添加节点或订阅源。</p>';
   updateOriginalSelection();
   el('originalProgress').textContent = `${Math.min(originalLimit, nodes.length)} / ${nodes.length} 项`;
@@ -89,7 +90,7 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
   el('selectOriginals').title = allSelected ? '取消当前筛选结果的选择，保留筛选外的选择' : '选择全部筛选结果，包括尚未显示的节点';
  }
  async function removeOriginals(ids) {
-  await publishOriginals(config.originals.filter(node => !ids.has(node.id)));
+  await publishOriginals(withoutCards(config.originals, ids));
  }
  function viewNode(content) { el('nodeViewValue').value = content; el('nodeViewDialog').showModal(); }
  function renderEndpoints() {
@@ -250,7 +251,7 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
  function renderTargets() {
   const query = el('targetSearch').value.trim().toLowerCase();
   const nodes = config.originals.filter(node => isMainNode(node.content)).map((node, index) => ({ ...node, name: mainNodeName(node.content, `主订阅节点 ${index + 1}`) })).filter(node => (node.name + '\n' + node.content).toLowerCase().includes(query));
-  el('endpointTargets').innerHTML = nodes.slice(0, targetLimit).map(node => `<label class="main-target"><input type="checkbox" value="${esc(node.id)}" ${selectedTargets.has(node.id) ? 'checked' : ''}><span><strong>${esc(node.name)}</strong><small>${esc(node.content)}</small></span></label>`).join('') || '<p class="main-empty">没有可选的原始节点</p>';
+  el('endpointTargets').innerHTML = nodes.slice(0, targetLimit).map(node => `<label class="main-target"><input type="checkbox" value="${esc(node.id)}" ${selectedTargets.has(node.id) ? 'checked' : ''}><span><strong>${esc(node.name)}</strong> <span class="main-badge">${esc(mainNodeProtocol(node.content))}</span><small>${esc(node.content)}</small></span></label>`).join('') || '<p class="main-empty">没有可选的原始节点</p>';
   el('targetCount').textContent = `已选 ${selectedTargets.size} 个 · 显示 ${Math.min(targetLimit, nodes.length)} / ${nodes.length}`;
   el('moreTargets').hidden = nodes.length <= targetLimit;
   return nodes;
@@ -362,8 +363,11 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
  });
  el('originalList').addEventListener('click', async event => {
   const button = event.target.closest('button'); if (!button) return;
-  const id = button.dataset.testOriginal || button.dataset.editOriginal || button.dataset.deleteOriginal || button.dataset.viewOriginal || button.dataset.toggleOriginal;
+  const id = button.dataset.testOriginal || button.dataset.editOriginal || button.dataset.deleteOriginal || button.dataset.viewOriginal || button.dataset.toggleOriginal || button.dataset.rowBreak;
   const node = config.originals.find(item => item.id === id); if (!node) return;
+  if (button.dataset.rowBreak) {
+   return publishOriginals(config.originals.map(item => item === node ? { ...item, rowStart: node.rowStart ? undefined : true } : item));
+  }
   if (button.dataset.testOriginal) {
    button.disabled = true;
    const status = button.closest('article').querySelector('[data-test-result]');
@@ -529,7 +533,7 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
    config.endpoints = reordered;
    changed('优选顺序已修改，保存后生效');
    return true;
-  });
+  }, { allowRowEnd: key === 'originals' });
  }
  updateMetadata(pageData.savedMetadata); render(); updateSaveButton();
  syncText();

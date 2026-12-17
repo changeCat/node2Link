@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { reorderCards, withoutCards } from '../src/client/main-card-sorting.js';
 import { compileMainConfig, legacyMainConfig, extendMainNode, mainNodeName, mainNodeSummary, parseMainEndpointLine } from '../src/shared/main-subscription.js';
 import { readMainRecord, readMainBackup, readOriginalHistory, readOriginalVersion, saveMainRecord, MAIN_HEAD_KEY } from '../src/worker/storage/main.js';
 import { MemoryKV } from '../scripts/lib/memory-kv.mjs';
@@ -43,6 +44,32 @@ test('protocol labels include explicit transport and security without leaking ot
   ['vmess://' + btoa(JSON.stringify({ add: 'host', port: 80, net: 'tcp', tls: '', type: 'http' })), 'VMESS']
  ];
  for (const [content, expected] of cases) assert.equal(mainNodeSummary(content).protocol, expected, content);
+});
+
+test('manual row breaks are stored without changing generated subscription lines or node metadata', () => {
+ const config = fixtureConfig();
+ const before = compileMainConfig(config);
+ config.originals[1].rowStart = true;
+ const after = compileMainConfig(config);
+ assert.deepEqual(after.config, config);
+ assert.equal(after.content, before.content);
+ assert.deepEqual(after.nodes, before.nodes);
+ config.originals[1].rowStart = 'yes';
+ assert.throws(() => compileMainConfig(config), /换行/);
+});
+
+test('moving or deleting cards keeps manual breaks on the first remaining card in each row', () => {
+ const items = [{ id: 'a' }, { id: 'b' }, { id: 'c', rowStart: true }, { id: 'd' }, { id: 'e', rowStart: true }];
+ const layout = cards => cards.map(card => (card.rowStart ? '|' : '') + card.id).join('');
+ assert.equal(layout(reorderCards(items, 'c', 'a', false)), 'cab|d|e');
+ assert.equal(layout(reorderCards(items, 'd', 'c', false)), 'ab|dc|e');
+ // Moving across a break can change the layout without changing the subscription order.
+ assert.equal(layout(reorderCards(items, 'c', 'b', true)), 'abc|d|e');
+ assert.equal(layout(reorderCards(items, 'b', 'c', false)), 'a|bcd|e');
+ assert.equal(reorderCards(items, 'b', 'a', true), null);
+ assert.equal(layout(withoutCards(items, new Set(['b', 'c']))), 'a|d|e');
+ assert.equal(layout(withoutCards(items, new Set(['a', 'b', 'c']))), 'd|e');
+ assert.equal(layout(items), 'ab|cd|e');
 });
 
 test('main compilation preserves originals, credentials and query bytes and expands only selected pairs', () => {
@@ -252,8 +279,10 @@ test('separate save routes isolate endpoints, propagate UUID edits, dedupe assoc
  const config = fixtureConfig();
  const first = await (await request('save-config', config, 'uninitialized')).json();
  const originals = config.originals.map(node => ({ ...node, content: node.content.replace('uuid@', 'new@') }));
- const updated = await (await request('save-originals', { originals, endpoints: [] }, first.metadata.revision)).json();
+ originals[1].rowStart = true;
+ const updated = await (await request('save-originals', { originals: [{ ...originals[0], rowStart: true }, originals[1]], endpoints: [] }, first.metadata.revision)).json();
  assert.equal(updated.ok, true);
+ assert.deepEqual(updated.config.originals, originals);
  assert.deepEqual(updated.config.endpoints, config.endpoints);
  assert.equal(compileMainConfig(updated.config).nodes.filter(node => node.content.includes('new@')).length, 2);
  const endpoints = [{ ...endpoint, port: 2096 }];

@@ -44,8 +44,8 @@ export async function handleMainPage(request, env, runtime, ctx, timings) {
     const current = record.config || legacyMainConfig(record.exists ? record.content : env.LINK || '');
     if (action === 'save-endpoints') content = { ...current, endpoints: content.endpoints };
     else {
-     const originals = action === 'restore-originals' ? (await readOriginalVersion(env.KV, content.revision, runtime.originalHistoryLimit)).originals : content.originals;
-     normalizeMainConfig({ version: 2, originals, endpoints: [] });
+     const input = action === 'restore-originals' ? (await readOriginalVersion(env.KV, content.revision, runtime.originalHistoryLimit)).originals : content.originals;
+     const { originals } = normalizeMainConfig({ version: 2, originals: input, endpoints: [] });
      content = { ...current, originals, endpoints: reconcileMainEndpoints(current.endpoints, originals, current.originals) };
     }
    }

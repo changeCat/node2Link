@@ -176,7 +176,8 @@ export function normalizeMainConfig(input, { allowIncomplete = false } = {}) {
   const id = idOf(node?.id);
   if (typeof node.content !== 'string' || !node.content.trim() || /[\r\n\0]/.test(node.content)) fail(`原始节点第 ${index + 1} 项必须是单行内容`);
   if (node.enabled !== undefined && typeof node.enabled !== 'boolean') fail(`原始节点第 ${index + 1} 项启用状态无效`);
-  return { id, content: node.content.trim(), enabled: node.enabled ?? true };
+  if (node.rowStart !== undefined && typeof node.rowStart !== 'boolean') fail(`原始节点第 ${index + 1} 项换行设置无效`);
+  return { id, content: node.content.trim(), enabled: node.enabled ?? true, ...(index && node.rowStart ? { rowStart: true } : {}) };
  });
  const nodes = new Map(originals.map(node => [node.id, node]));
  const endpoints = input.endpoints.map((endpoint, index) => {

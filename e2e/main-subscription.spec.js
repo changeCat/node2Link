@@ -584,6 +584,52 @@ async function dragCardBefore(page, source, target, touch) {
  }
 }
 
+test('manual original row breaks survive reload and accept drops into the empty row end', async ({ page, isMobile }) => {
+ const third = first.replace('uuid@', 'third@').replace('Main-HK', 'Third');
+ await setOriginals(page, [first, second, third].join('\n'));
+ const cards = page.locator('#originalList article');
+ const starts = page.locator('#originalList .row-start strong');
+ await cards.nth(1).getByRole('button', { name: '换行', exact: true }).click();
+ await expect(starts).toHaveText(['Main-HY2']);
+ await page.reload();
+ await expect(starts).toHaveText(['Main-HY2']);
+ expect(await subscription(page)).toEqual([first, second, third]);
+ await page.locator('#originalList').scrollIntoViewIfNeeded();
+ const a = await cards.first().boundingBox(), b = await cards.nth(1).boundingBox();
+ expect(b.x).toBeCloseTo(a.x);
+ expect(b.y).toBeGreaterThan(a.y);
+ if (!isMobile) {
+  const c = await cards.nth(2).boundingBox();
+  expect(c.y).toBeCloseTo(b.y);
+  const handle = cards.nth(2).locator('[data-sort-handle]');
+  await handle.hover(); await page.mouse.down();
+  await page.mouse.move(c.x + 20, a.y + 15, { steps: 8 }); await page.mouse.up();
+  await expect(cards.locator('strong')).toHaveText(['Main-HK', 'Third', 'Main-HY2']);
+  expect((await cards.nth(1).boundingBox()).y).toBeCloseTo(a.y);
+  expect(await subscription(page)).toEqual([first, third, second]);
+ }
+ await page.locator('#originalList .row-start').getByRole('button', { name: '取消换行' }).click();
+ await expect(starts).toHaveCount(0);
+ await page.reload();
+ await expect(starts).toHaveCount(0);
+ if (!isMobile) expect((await cards.nth(1).boundingBox()).y).toBeCloseTo((await cards.first().boundingBox()).y);
+});
+
+test('endpoint picker distinguishes identical names by protocol when adding and editing', async ({ page }) => {
+ await setOriginals(page, first + '\n' + second.replace('Main-HY2', 'Main-HK'));
+ await page.locator('#addEndpoint').click();
+ const targets = page.locator('#endpointTargets .main-target');
+ await expect(targets.locator('strong')).toHaveText(['Main-HK', 'Main-HK']);
+ await expect(targets.locator('strong + .main-badge')).toHaveText(['VLESS+WS+TLS', 'HYSTERIA2']);
+ await targets.nth(1).locator('input').check();
+ await page.locator('#endpointRows [data-address]').fill('edge.example.com');
+ await page.locator('#endpointForm button[type="submit"]').click();
+ await page.locator('[data-edit-endpoint]').click();
+ await expect(targets.locator('.main-badge')).toHaveText(['VLESS+WS+TLS', 'HYSTERIA2']);
+ await expect(targets.nth(1).locator('input')).toBeChecked();
+ await expect(targets.first().locator('input')).not.toBeChecked();
+});
+
 test('card sorting publishes grouped subscription order and keeps API nodes at the end', async ({ page, isMobile }) => {
  await seed(page); await addEndpoints(page); await save(page); await page.reload();
  const initialized = await page.evaluate(async () => { const response = await fetch('/api/generated-nodes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'initialize' }) }); if (!response.ok) throw new Error(await response.text()); return response.json(); });

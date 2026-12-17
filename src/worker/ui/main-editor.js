@@ -37,6 +37,9 @@ export const mainEditorStyles = `
  .original-address-line{display:flex;align-items:center;gap:6px}
  .original-address-line .subscription-card-address{flex:1;min-width:0}
  .original-address-line button{flex:none;font-size:11px;padding:3px 6px}
+ #originalList .row-start{grid-column-start:1}
+ .original-address-line .row-break{border:0;border-radius:4px;background:transparent;color:var(--muted);cursor:pointer}
+ .row-start .row-break,.row-break:hover,.row-break:focus-visible{background:var(--green-soft);color:var(--green)}
  #originalList [data-test-result]{overflow-wrap:anywhere}
  .original-management-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px 18px;max-width:100%}
  .original-filter-controls{display:flex;align-items:center;gap:10px;flex:1 1 540px;min-width:0;margin-right:auto}
@@ -71,6 +74,7 @@ export const mainEditorStyles = `
  .main-edit-dialog label{font-size:13px}.main-field{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}.main-field textarea{width:100%;min-height:100px;resize:vertical;font:12px/1.6 ui-monospace,monospace}
  .main-field-row{display:grid;grid-template-columns:120px 1fr;gap:12px}.main-targets{max-height:260px;overflow:auto;margin:10px 0;border:1px solid var(--line);border-radius:6px}
  .main-target{display:flex;gap:10px;padding:10px;border-bottom:1px solid var(--line-soft);cursor:pointer}.main-target input{flex-shrink:0}.main-target span{min-width:0}.main-target small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:10px}
+ .main-target strong,.main-target .main-badge{max-width:100%;overflow-wrap:anywhere}
  .main-error{color:var(--danger);font-size:12px;overflow-wrap:anywhere}.main-edit-dialog .dialog-actions{justify-content:flex-end;gap:8px}
  @media(max-width:760px){.main-section{padding:14px}.main-edit-dialog .dialog-body{padding:14px}.main-field-row{grid-template-columns:90px minmax(0,1fr)}.main-row-actions{width:100%}.main-node-row .tool-button{padding:0 8px}.workspace-main .editor{height:190px;min-height:150px}}
  .card-sort-handle{display:inline-flex;align-items:center;justify-content:center;flex:none;width:18px;height:24px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--muted);cursor:grab;touch-action:none}
@@ -81,7 +85,7 @@ export const mainEditorStyles = `
 
 export function renderMainEditorSections() {
  return `<section class="main-section main-workspace" id="originalSection" aria-labelledby="originalSectionTitle">
-  <div class="main-section-head"><div class="main-workspace-title"><h3 id="originalSectionTitle">原始节点</h3><span id="originalStats" class="main-help"></span><span class="main-scope-badge">即时保存</span></div><p>修改自动保存；开关后台保存，停用不影响扩展节点。</p></div>
+  <div class="main-section-head"><div class="main-workspace-title"><h3 id="originalSectionTitle">原始节点</h3><span id="originalStats" class="main-help"></span><span class="main-scope-badge">即时保存</span></div><p>点击“换行”让节点另起一行，拖到行尾空白处可追加到该行。开关后台保存，停用不影响扩展节点。</p></div>
   <div class="editor-actions">
    <div class="original-filter-controls"><input id="originalSearch" class="main-toolbar-search" type="search" aria-label="搜索原始节点" placeholder="搜索原始节点">
     <div class="main-selection"><button id="selectOriginals" class="tool-button" type="button" aria-pressed="false">全选筛选结果</button><span id="originalSelectionCount" class="main-help" role="status">已选 0 项</span><button id="deleteOriginals" class="tool-button" type="button" disabled>删除所选</button></div>
