@@ -5,6 +5,32 @@ import { compileMainConfig, legacyMainConfig, mainId, mainLines, mainNodeName, m
 
 const showOriginalPortTest = false;
 
+class LoginRequired extends Error {}
+
+async function postMain(action, body = {}, revision) {
+ const headers = { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Node2Link-Action': action };
+ if (revision !== undefined) headers['X-Node2Link-Revision'] = revision;
+ const response = await fetch(location.href, { method: 'POST', headers, body: JSON.stringify(body), cache: 'no-store' });
+ // Older Workers redirect expired sessions to the HTML login page.
+ if (response.status === 401 || (response.redirected && new URL(response.url).pathname === '/login')) {
+  throw new LoginRequired('登录已失效，请在新标签页登录后回到此页重试。');
+ }
+ const status = `HTTP ${response.status}`;
+ if (response.headers.get('cf-mitigated') === 'challenge') {
+  throw new Error(`需要完成 Cloudflare 验证（${status}），请在新标签页打开管理首页完成验证后重试。`);
+ }
+ if (!response.headers.get('content-type')?.includes('application/json')) {
+  const reason = response.status === 413 ? '请求内容过大' : response.status === 403 ? '请求被拒绝' : '服务器未返回 JSON';
+  throw new Error(`${reason}（${status}），请检查网关或服务状态后重试。`);
+ }
+ const data = await response.json().catch(() => null);
+ if (!response.ok || data?.ok === false) throw new Error(data?.message || status);
+ if (data?.ok !== true || (revision !== undefined && (!data.config || !data.metadata?.revision))) {
+  throw new Error(`服务器响应无效（${status}），请稍后重试。`);
+ }
+ return data;
+}
+
 export function initializeMainEditor(pageData, { showToast, askMainConfirm, copyText }) {
  const el = id => document.getElementById(id);
  const esc = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -169,14 +195,19 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
   try { compileMainConfig(config); } catch (error) { state(error.message, 'error'); showToast(error.message); return; }
   saving = true; updateSaveButton(); state('正在保存…');
   try {
-   const response = await fetch(location.href, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Node2Link-Action': 'save-endpoints', 'X-Node2Link-Revision': revision }, body: JSON.stringify({ endpoints: config.endpoints }), cache: 'no-store' });
-   const data = await response.json();
-   if (!response.ok) throw new Error(data.message || `HTTP ${response.status}`);
+   const data = await postMain('save-endpoints', { endpoints: config.endpoints }, revision);
    saved = snapshot(data.config); revision = data.metadata.revision; updateMetadata(data.metadata);
    flush(); syncText(); persistDraft();
    state(snapshot() === saved ? '刚刚已保存' : '保存期间有新修改，请再次保存', snapshot() === saved ? '' : 'dirty');
    showToast('优选配置已保存，扩展节点已生效');
-  } catch (error) { state('保存失败：' + error.message, 'error'); showToast(error.message); }
+  } catch (error) {
+   state('保存失败：' + error.message, 'error'); showToast(error.message);
+   if (error instanceof LoginRequired) {
+    const link = document.createElement('a');
+    link.href = '/login'; link.target = '_blank'; link.rel = 'noopener'; link.textContent = '重新登录';
+    el('saveStatus').append(' ', link);
+   }
+  }
   finally { saving = false; updateSaveButton(); }
  }
  async function publishOriginals(originals, { historyRevision, message } = {}) {
@@ -191,8 +222,7 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
   const previous = structuredClone(config.originals);
   saving = true; updateSaveButton(); el('originalSaveStatus').textContent = '正在保存原始节点…';
   try {
-   const response = await fetch(location.href, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Node2Link-Action': historyRevision ? 'restore-originals' : 'save-originals', 'X-Node2Link-Revision': revision }, body: JSON.stringify(historyRevision ? { revision: historyRevision } : { originals }), cache: 'no-store' });
-   const data = await response.json(); if (!response.ok) throw new Error(data.message || '保存失败');
+   const data = historyRevision ? await postMain('restore-originals', { revision: historyRevision }, revision) : await postMain('save-originals', { originals }, revision);
    config = { ...data.config, endpoints: reconcileMainEndpoints(config.endpoints, data.config.originals, previous) };
    saved = snapshot(data.config);
    revision = data.metadata.revision; syncText(); render(); persistDraft(); updateMetadata(data.metadata);
@@ -218,9 +248,7 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
      // Only one revision write is in flight; subsequent clicks collapse to their latest values.
      pendingOriginalSwitches.clear();
      const originals = structuredClone(config.originals);
-     const response = await fetch(location.href, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Node2Link-Action': 'save-originals', 'X-Node2Link-Revision': revision }, body: JSON.stringify({ originals }), cache: 'no-store' });
-     const data = await response.json();
-     if (!response.ok) throw new Error(data.message || '保存失败');
+     const data = await postMain('save-originals', { originals }, revision);
      saved = snapshot(data.config); revision = data.metadata.revision;
      updateMetadata(data.metadata); persistDraft();
     }
@@ -476,17 +504,13 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
   } catch (error) { showToast(error.message); }
  });
  let historyVersion = null, historyRequest = 0;
- async function historyRequestJSON(action, body = {}) {
-  const response = await fetch(location.href, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Node2Link-Action': action }, body: JSON.stringify(body), cache: 'no-store' });
-  const data = await response.json(); if (!response.ok) throw new Error(data.message || '读取失败'); return data;
- }
  async function loadHistoryVersion() {
   const serial = ++historyRequest; el('originalHistoryMessage').className = 'main-help';
   historyVersion = null; el('restoreOriginalVersion').disabled = true; el('downloadOriginalVersion').disabled = true;
   el('originalHistoryContent').value = ''; el('originalHistoryMessage').textContent = '正在读取版本…';
   try {
    const selected = el('originalHistorySelect').value;
-   const data = await historyRequestJSON('get-original-version', { revision: selected });
+   const data = await postMain('get-original-version', { revision: selected });
    if (serial !== historyRequest) return;
    historyVersion = { ...data, revision: selected };
    el('originalHistoryContent').value = originalText({ originals: data.originals });
@@ -512,7 +536,7 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
    historyVersion = null; el('restoreOriginalVersion').disabled = true; el('downloadOriginalVersion').disabled = true;
    el('originalHistoryDialog').showModal();
    try {
-    const data = await historyRequestJSON('list-original-history');
+    const data = await postMain('list-original-history');
     el('originalHistoryHelp').textContent = '最近 ' + data.limit + ' 个保存版本（包含最新版本），可在设置中调整。';
     el('originalHistorySelect').innerHTML = data.versions.map((version, index) => '<option value="' + esc(version.revision) + '">' + (index === 0 ? '最新 · ' : '') + esc(new Date(version.savedAt).toLocaleString()) + ' · ' + version.count + ' 项</option>').join('');
     if (data.versions.length) await loadHistoryVersion(); else el('originalHistoryMessage').textContent = '暂无保存版本';

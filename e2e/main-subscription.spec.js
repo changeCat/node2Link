@@ -249,6 +249,41 @@ test('endpoint validation retains input, and failed saves keep the current subsc
  expect(await subscription(page)).toHaveLength(3);
 });
 
+test('expired login keeps the endpoint draft available for retry after signing in on another tab', async ({ page, context }) => {
+ await seed(page); await addEndpoints(page, 'retry.example.com');
+ await context.clearCookies();
+ await page.locator('#saveButton').click();
+ const status = page.locator('#saveStatus');
+ await expect(status).toContainText('登录已失效');
+ await expect(page.locator('#endpointList')).toContainText('retry.example.com');
+ expect(await page.evaluate(() => localStorage.getItem('node2link:draft:' + location.host + location.pathname))).toContain('retry.example.com');
+ const opened = context.waitForEvent('page');
+ await status.getByRole('link', { name: '重新登录' }).click();
+ const login = await opened;
+ await login.locator('[name="username"]').fill('admin');
+ await login.locator('[name="password"]').fill('browser-test-password');
+ await login.locator('button[type="submit"]').click();
+ await expect(login).toHaveURL(/\/$/);
+ await login.close();
+ await save(page);
+ expect(await subscription(page)).toHaveLength(4);
+ await expect(status.locator('a')).toHaveCount(0);
+});
+
+test('HTML error and challenge pages leave preferred edits intact without exposing response text', async ({ page }) => {
+ await seed(page); await addEndpoints(page, 'retry.example.com');
+ for (const [status, headers, message] of [[502, {}, 'HTTP 502'], [403, { 'cf-mitigated': 'challenge' }, 'Cloudflare 验证'], [200, {}, 'HTTP 200']]) {
+  await page.route('http://127.0.0.1:8790/', route => route.fulfill({ status, headers, contentType: 'text/html', body: '<!doctype html><title>Private error</title>' }), { times: 1 });
+  await page.locator('#saveButton').click();
+  await expect(page.locator('#saveStatus')).toContainText(message);
+  await expect(page.locator('#saveStatus')).not.toContainText(/Unexpected token|Private error|doctype/);
+  await expect(page.locator('#endpointList')).toContainText('retry.example.com');
+  expect(await subscription(page)).toEqual([first, second]);
+ }
+ await save(page);
+ expect(await subscription(page)).toHaveLength(4);
+});
+
 test('single save action preserves edits made during publication', async ({ page }) => {
  await seed(page); await addEndpoints(page, 'cf.example.com');
  await expect(page.locator('[data-save-main]')).toHaveCount(1);

@@ -39,6 +39,21 @@ test('unrelated and unauthorized requests stop before any D1 or KV operation', a
 	assert.deepEqual(operations, []);
 });
 
+test('main editor actions return JSON instead of redirecting to HTML when authentication fails', async () => {
+ const { request, operations } = fixture();
+ for (const action of ['save-endpoints', 'save-originals', 'restore-originals', 'list-original-history', 'get-original-version']) {
+  const headers = { 'X-Node2Link-Action': action, 'Content-Type': 'application/json' };
+  const response = await request('/', { method: 'POST', headers, body: '{}' });
+  assert.equal(response.status, 401);
+  assert.equal(response.headers.has('Location'), false);
+  assert.deepEqual(await response.json(), { ok: false, message: '登录已失效' });
+  const forbidden = await request('/', { method: 'POST', headers: { ...headers, Origin: 'https://other.example.com' } });
+  assert.equal(forbidden.status, 403);
+  assert.equal((await forbidden.json()).message, '请求来源无效');
+ }
+ assert.deepEqual(operations, []);
+});
+
 test('login page reads only its display setting', async () => {
 	const { storage, operations, request } = fixture();
 	await saveSettingsSections(storage, { pageTitle: 'Private Console' }, 'display');

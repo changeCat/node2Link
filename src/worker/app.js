@@ -58,9 +58,12 @@ async function dispatch(request, env, ctx, timings) {
 	const loginPageRequest = url.pathname === '/login' && request.method === 'GET';
 	// Percent-encoded slashes can belong to an existing /<Token> entry.
 	const tokenCandidate = request.method === 'GET' && !loginPageRequest && couldBeSubscriptionTokenRequest(url);
+	const mainAction = url.pathname === '/' && request.method === 'POST' && request.headers.has('X-Node2Link-Action');
 	if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)
 		&& ['/', '/api/login', '/api/settings', '/api/shares', '/api/generated-nodes', '/api/originals/test-port', '/api/logout'].includes(url.pathname)
-		&& !requestHasSameOrigin(request)) return textResponse('请求来源无效', 403);
+		&& !requestHasSameOrigin(request)) {
+		return mainAction ? jsonResponse({ ok: false, message: '请求来源无效' }, 403) : textResponse('请求来源无效', 403);
+	}
 	if (!apiSubscriptionEnabled && ['/api/import', '/api/generated-nodes', '/api-subscriptions'].includes(url.pathname)) {
 		return url.pathname.startsWith('/api/')
 			? jsonResponse({ ok: false, message: '接口不存在' }, 404)
@@ -105,7 +108,7 @@ async function dispatch(request, env, ctx, timings) {
 		if (!methods) return textResponse('页面不存在', 404);
 		if (!methods.includes(request.method)) return textResponse('Method Not Allowed', 405);
 		if (url.pathname !== '/api/login' && !(await authenticated())) {
-			if (url.pathname.startsWith('/api/')) return jsonResponse({ ok: false, message: '登录已失效' }, 401);
+			if (mainAction || url.pathname.startsWith('/api/')) return jsonResponse({ ok: false, message: '登录已失效' }, 401);
 			return Response.redirect(url.origin + '/login', 303);
 		}
 	}
