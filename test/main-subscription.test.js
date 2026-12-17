@@ -85,6 +85,47 @@ test('main compilation preserves originals, credentials and query bytes and expa
  assert.equal(content.split('\n').length, 3);
 });
 
+test('preferred saves draw one HTTPS port per pair and original-only saves keep the published assignments', async t => {
+ const origin = 'https://main.example.com';
+ const env = { KV: new MemoryKV(), DB: new MemoryD1(), ADMIN_PASSWORD: 'test-password', SESSION_SECRET: 'test-secret' };
+ const cookie = (await createSessionCookie(env)).split(';')[0];
+ let revision = 'uninitialized';
+ const save = async (action, body) => {
+  const headers = { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json', 'X-Node2Link-Action': action, 'X-Node2Link-Revision': revision };
+  const response = await worker.fetch(new Request(origin, { method: 'POST', headers, body: JSON.stringify(body) }), env, { waitUntil() {} });
+  const data = await response.json();
+  assert.equal(response.status, 200, data.message);
+  revision = data.metadata.revision;
+  return data.config;
+ };
+ const { originals } = fixtureConfig();
+ await save('save-originals', { originals });
+ const draws = [0, .99, .21, .41, .61, .61];
+ const random = t.mock.method(Math, 'random', () => draws.shift());
+ const pool = { ...endpoint, port: 'random', label: '', originalIds: originals.map(node => node.id) };
+ const first = await save('save-endpoints', { endpoints: [pool, { ...pool, id: 'other', address: 'other.example.com' }] });
+ assert.deepEqual(first.endpoints[0].portsByOriginal, { 'original-1': 2053, 'original-2': 8443 });
+ assert.deepEqual(first.endpoints[1].portsByOriginal, { 'original-1': 2083, 'original-2': 2087 });
+ const preview = compileMainConfig(first);
+ assert.equal(preview.nodes[1].name, 'HongKong-cf.example.com:2053');
+ assert.equal(preview.nodes[4].name, 'HY2-cf.example.com:8443');
+ assert.deepEqual(compileMainConfig(first), preview);
+ const reordered = await save('save-originals', { originals: [originals[1], { ...originals[0], enabled: false }] });
+ assert.deepEqual(reordered.endpoints, first.endpoints);
+ assert.equal(random.mock.callCount(), 4);
+ const next = await save('save-endpoints', { endpoints: [first.endpoints[0], { ...first.endpoints[1], enabled: false }] });
+ assert.deepEqual(next.endpoints[0].portsByOriginal, { 'original-1': 2096, 'original-2': 2096 });
+ assert.deepEqual(next.endpoints[1].portsByOriginal, first.endpoints[1].portsByOriginal);
+ const replacement = { ...originals[1], id: 'replacement' };
+ const pruned = await save('save-originals', { originals: [replacement] });
+ assert.deepEqual(pruned.endpoints[0].portsByOriginal, { replacement: 2096 });
+ assert.equal(random.mock.callCount(), 6);
+ for (const invalid of [443, 80, 12345, undefined]) {
+  pruned.endpoints[0].portsByOriginal.replacement = invalid;
+  assert.throws(() => compileMainConfig(pruned), /随机端口分配无效/);
+ }
+});
+
 test('protocol suitability is deliberately left to the owner, including UDP and custom schemes', () => {
  const config = fixtureConfig();
  config.endpoints[0].originalIds = ['original-1', 'original-2'];

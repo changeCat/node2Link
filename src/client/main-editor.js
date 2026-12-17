@@ -1,7 +1,7 @@
 import { originalCounts, originalsFromText } from '../shared/originals.js';
 import { reorderCards, withoutCards, attachCardSorting } from './main-card-sorting.js';
 import { subscriptionCard, subscriptionNodeDetails } from './subscription-card.js';
-import { compileMainConfig, legacyMainConfig, mainId, mainLines, mainNodeName, mainNodeProtocol, isMainNode, isMainSource, originalText, normalizeMainAddress, normalizeMainConfig, MAIN_HTTPS_PORTS, MAIN_HTTP_PORTS, reconcileMainEndpoints, importMainOriginals } from '../shared/main-subscription.js';
+import { compileMainConfig, legacyMainConfig, mainId, mainLines, mainNodeName, mainNodeProtocol, isMainNode, isMainSource, originalText, normalizeMainAddress, normalizeMainConfig, MAIN_HTTPS_PORTS, assignRandomPorts, reconcileMainEndpoints, importMainOriginals } from '../shared/main-subscription.js';
 
 const showOriginalPortTest = false;
 
@@ -54,7 +54,7 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
   const normalized = {
    version: value.version,
    originals: value.originals.map(({ id, content, enabled = true, rowStart }) => ({ id, content, enabled, rowStart })),
-   endpoints: value.endpoints.map(({ id, address, port, label, enabled, originalIds }) => ({ id, address, port, label, enabled, originalIds }))
+   endpoints: value.endpoints.map(({ id, address, port, label, enabled, originalIds, portsByOriginal }) => ({ id, address, port, label, enabled, originalIds, portsByOriginal }))
   };
   return JSON.stringify({ config: normalized, text: originalText(normalized) });
  }
@@ -124,7 +124,7 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
   const names = new Map(config.originals.map((node, index) => [node.id, mainNodeName(node.content, `主订阅节点 ${index + 1}`)]));
   el('endpointList').innerHTML = config.endpoints.slice(0, endpointLimit).map(endpoint => {
    const label = endpoint.label || endpoint.address;
-   const address = (endpoint.address.includes(':') ? '[' + endpoint.address + ']' : endpoint.address) + ':' + endpoint.port;
+   const address = (endpoint.address.includes(':') ? '[' + endpoint.address + ']' : endpoint.address) + ':' + (endpoint.port === 'random' ? '随机' : endpoint.port);
    const association = '应用到 ' + endpoint.originalIds.length + ' 个节点：' + endpoint.originalIds.map(id => names.get(id) || '【原始节点已移除，请重新选择】').join('、');
    const actions = `<button type="button" class="tool-button" data-edit-endpoint="${esc(endpoint.id)}">编辑</button><button type="button" class="tool-button danger-button" data-delete-endpoint="${esc(endpoint.id)}">删除</button>`;
    const protocol = [...new Set(endpoint.originalIds.map(id => protocols.get(id)).filter(Boolean))].join(' / ') || '未关联';
@@ -133,6 +133,9 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
   }).join('') || '<p class="main-empty">添加优选域名或 IP，并勾选要应用的原始节点。</p>';
   el('endpointProgress').textContent = `${Math.min(endpointLimit, config.endpoints.length)} / ${config.endpoints.length} 条`;
   el('moreEndpoints').hidden = config.endpoints.length <= endpointLimit;
+ }
+ function hasRandomPorts() {
+  return config.endpoints.some(endpoint => endpoint.enabled && endpoint.port === 'random');
  }
  function renderPreview() {
   const query = el('previewSearch').value.trim().toLowerCase();
@@ -168,7 +171,7 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
   el('validationStatus').classList.toggle('has-issues', Boolean(problem));
   el('validationStatus').querySelector('span').textContent = problem ? '配置需要修正' : '配置检查通过';
   el('validationIssues').textContent = problem;
-  el('mainPreviewNote').textContent = problem || `${compiled.nodes.filter(node => node.kind === 'original').length} 个原始节点 · ${compiled.nodes.filter(node => node.kind === 'extension').length} 个扩展节点。优选修改保存后生效，导出不受筛选影响。`;
+  el('mainPreviewNote').textContent = problem || `${compiled.nodes.filter(node => node.kind === 'original').length} 个原始节点 · ${compiled.nodes.filter(node => node.kind === 'extension').length} 个扩展节点。优选修改保存后生效，导出不受筛选影响。` + (hasRandomPorts() ? '随机端口以保存结果为准，每次点击“保存全部并生效”都会重新分配。' : '');
   renderPreview();
  }
  function updateMetadata(metadata) {
@@ -191,13 +194,23 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
   if (switchSavePromise && !await switchSavePromise) return;
   if (saving) return;
   flush(); syncText();
-  if (snapshot() === saved) { state('已同步'); return; }
+  if (snapshot() === saved && !hasRandomPorts()) { state('已同步'); return; }
   try { compileMainConfig(config); } catch (error) { state(error.message, 'error'); showToast(error.message); return; }
   saving = true; updateSaveButton(); state('正在保存…');
   try {
    const data = await postMain('save-endpoints', { endpoints: config.endpoints }, revision);
    saved = snapshot(data.config); revision = data.metadata.revision; updateMetadata(data.metadata);
-   flush(); syncText(); persistDraft();
+   // Merge just the assigned ports so edits made while saving stay in the draft.
+   const published = new Map(data.config.endpoints.map(endpoint => [endpoint.id, endpoint.portsByOriginal]));
+   for (const endpoint of config.endpoints) {
+    const ports = published.get(endpoint.id);
+    if (endpoint.port !== 'random' || !ports) continue;
+    for (const id of endpoint.originalIds) {
+     if (Object.hasOwn(ports, id)) endpoint.portsByOriginal[id] = ports[id];
+    }
+   }
+   if (pending) flush(); else if (hasRandomPorts()) render({ lists: false });
+   syncText(); persistDraft();
    state(snapshot() === saved ? '刚刚已保存' : '保存期间有新修改，请再次保存', snapshot() === saved ? '' : 'dirty');
    showToast('优选配置已保存，扩展节点已生效');
   } catch (error) {
@@ -299,21 +312,17 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
  }
  function addEndpointRow(endpoint = {}) {
   const row = document.createElement('div'); row.className = 'endpoint-input-row';
-  const port = Number(endpoint.port || 443);
-  const customPort = ![...MAIN_HTTPS_PORTS, ...MAIN_HTTP_PORTS].includes(port);
-  const portOptions = (ports, label) => `<optgroup label="${label}">${ports.map(value => `<option value="${value}" ${value === port ? 'selected' : ''}>${value}</option>`).join('')}</optgroup>`;
-  row.innerHTML = `<label>域名 / IP<input data-address required spellcheck="false" placeholder="cf.example.com" value="${esc(endpoint.address || '')}"></label><div class="endpoint-port-field"><label>端口<select data-port-preset>${portOptions(MAIN_HTTPS_PORTS, 'Cloudflare HTTPS')}${portOptions(MAIN_HTTP_PORTS, 'Cloudflare HTTP')}<option value="custom" ${customPort ? 'selected' : ''}>自定义</option></select></label><input data-port aria-label="自定义端口" type="number" min="1" max="65535" step="1" ${customPort ? 'required' : 'hidden'} value="${esc(port)}"></div><label>备注<input data-label maxlength="160" placeholder="可选" value="${esc(endpoint.label || '')}"></label><button type="button" class="tool-button" data-remove-endpoint-row>移除</button>`;
+  const port = endpoint.port ?? 443;
+  const legacy = port !== 'random' && !MAIN_HTTPS_PORTS.includes(port);
+  const options = MAIN_HTTPS_PORTS.map(value => `<option value="${value}">${value}</option>`).join('');
+  row.innerHTML = `<label>域名 / IP<input data-address required spellcheck="false" placeholder="cf.example.com" value="${esc(endpoint.address || '')}"></label><label class="endpoint-port-field">端口<select data-port-preset>
+   ${legacy ? `<option hidden value="${esc(port)}">${esc(port)}（原值）</option>` : ''}
+   <optgroup label="Cloudflare HTTPS">${options}</optgroup><option value="random">随机</option>
+  </select></label><label>备注<input data-label maxlength="160" placeholder="可选" value="${esc(endpoint.label || '')}"></label><button type="button" class="tool-button" data-remove-endpoint-row>移除</button>`;
+  row.querySelector('[data-port-preset]').value = String(port);
   el('endpointRows').append(row);
   for (const button of el('endpointRows').querySelectorAll('[data-remove-endpoint-row]')) button.hidden = editingEndpoint !== '' || el('endpointRows').children.length === 1;
  }
- el('endpointRows').addEventListener('change', event => {
-  if (!event.target.matches('[data-port-preset]')) return;
-  const input = event.target.closest('.endpoint-port-field').querySelector('[data-port]');
-  const custom = event.target.value === 'custom';
-  input.hidden = !custom; input.required = custom;
-  if (custom) input.focus(); else input.value = event.target.value;
-
- });
  el('addEndpointRow').addEventListener('click', () => { addEndpointRow(); });
  el('endpointRows').addEventListener('click', event => {
   if (!event.target.closest('[data-remove-endpoint-row]')) return;
@@ -322,7 +331,7 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
  });
  function endpointSnapshot() {
   return JSON.stringify({
-   rows: [...el('endpointRows').children].map(row => ['address', 'port', 'label'].map(field => row.querySelector('[data-' + field + ']').value)),
+   rows: [...el('endpointRows').children].map(row => ['address', 'port-preset', 'label'].map(field => row.querySelector('[data-' + field + ']').value)),
    enabled: el('endpointEnabled').checked,
    originalIds: [...selectedTargets].sort()
   });
@@ -336,7 +345,13 @@ export function initializeMainEditor(pageData, { showToast, askMainConfirm, copy
  el('endpointForm').addEventListener('submit', event => {
   event.preventDefault(); el('endpointError').textContent = '';
   try {
-   const added = [...el('endpointRows').children].map(row => ({ id: editingEndpoint || mainId(), address: normalizeMainAddress(row.querySelector('[data-address]').value), port: Number(row.querySelector('[data-port]').value), label: row.querySelector('[data-label]').value.trim(), enabled: el('endpointEnabled').checked, originalIds: [...selectedTargets] }));
+   const existing = config.endpoints.find(endpoint => endpoint.id === editingEndpoint);
+   const added = [...el('endpointRows').children].map(row => {
+    const preset = row.querySelector('[data-port-preset]').value;
+    const endpoint = { id: editingEndpoint || mainId(), address: normalizeMainAddress(row.querySelector('[data-address]').value), port: preset === 'random' ? preset : Number(preset), label: row.querySelector('[data-label]').value.trim(), enabled: el('endpointEnabled').checked, originalIds: [...selectedTargets] };
+    if (preset === 'random') endpoint.portsByOriginal = assignRandomPorts(endpoint.originalIds, existing?.portsByOriginal);
+    return endpoint;
+   });
    const next = { ...config, endpoints: editingEndpoint ? config.endpoints.map(endpoint => endpoint.id === editingEndpoint ? added[0] : endpoint) : [...config.endpoints, ...added] };
    normalizeMainConfig({ ...config, endpoints: added });
    normalizeMainConfig(next, { allowIncomplete: true });

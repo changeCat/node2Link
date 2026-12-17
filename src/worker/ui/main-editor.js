@@ -48,8 +48,7 @@ export const mainEditorStyles = `
  .main-section .main-toolbar-filters{flex:1 1 330px;justify-content:flex-start;margin:0 auto 0 0}
  .main-section .main-toolbar-filters>input{flex:0 1 240px;width:240px;max-width:100%}
  .main-section .main-filter{justify-content:flex-start;gap:10px}
- .endpoint-port-field{display:flex;flex-direction:column;gap:6px;min-width:0}
- .endpoint-port-field select,.endpoint-port-field input{width:100%}
+ .endpoint-port-field select{width:100%}
  @media(max-width:760px){.original-filter-controls{flex-wrap:wrap;flex-basis:100%}.original-filter-controls>.main-toolbar-search{flex-basis:100%;width:100%;max-width:100%}.original-filter-controls>.main-selection{flex-wrap:wrap}.main-section .main-toolbar-filters>input{flex:1 1 160px}.main-toolbar-filters{max-width:100%}}
  @media(max-width:760px){.main-action-group{flex-basis:100%}.main-action-group+.main-action-group{border-left:0;padding-left:0}.main-selection{width:100%}}
  @media(max-width:760px){.main-scroll{max-height:360px}}
@@ -132,7 +131,7 @@ export function renderMainEditorDialogs() {
   <div class="dialog-head"><strong id="endpointTitle">添加优选地址</strong><button id="closeEndpoint" class="icon-button" type="button" aria-label="关闭">×</button></div>
   <form id="endpointForm" class="dialog-body">
    <div id="endpointRows"></div><button id="addEndpointRow" class="tool-button" type="button">再加一行</button>
-   <p class="main-help">每个地址分别填写端口与备注，以下关联节点应用到本次所有地址。端口可从 Cloudflare 的 HTTP / HTTPS 列表选择，或填写自定义端口。备注不填则使用地址和端口。</p>
+   <p class="main-help">勾选的节点应用到所有地址。选择“随机”后，每次点击“保存全部并生效”，每个扩展节点都会独立抽取一个非 443 的 HTTPS 端口，直到下次保存。备注留空时使用地址和实际端口。</p>
    <label><input id="endpointEnabled" type="checkbox" checked> 启用此优选地址</label>
    <p class="main-help">选择要应用的原始节点。这里只生成链接，不进行协议适用性判断或测速。</p>
    <div class="main-filter"><input id="targetSearch" type="search" aria-label="搜索关联节点" placeholder="搜索原始节点"><button id="selectTargets" type="button" class="tool-button">选择筛选结果</button><button id="clearTargets" type="button" class="tool-button">清空选择</button></div>

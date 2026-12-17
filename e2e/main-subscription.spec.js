@@ -200,13 +200,13 @@ test('TXT import preserves matching associations and original failures retain in
  await expect(page.locator('#content')).toHaveValue(/retry@/);
 });
 
-test('Cloudflare port groups include every official port and retain custom ports', async ({ page }) => {
+test('preferred addresses offer only HTTPS presets and random, preserving a chosen fixed port', async ({ page }) => {
  await seed(page);
  await page.locator('#addEndpoint').click();
  const preset = page.locator('[data-port-preset]').first();
  await expect(preset).toHaveValue('443');
  expect(await preset.locator('optgroup[label="Cloudflare HTTPS"] option').evaluateAll(options => options.map(option => option.value))).toEqual(['443', '2053', '2083', '2087', '2096', '8443']);
- expect(await preset.locator('optgroup[label="Cloudflare HTTP"] option').evaluateAll(options => options.map(option => option.value))).toEqual(['80', '8080', '8880', '2052', '2082', '2086', '2095']);
+ expect(await preset.locator('option').allTextContents()).toEqual(['443', '2053', '2083', '2087', '2096', '8443', '随机']);
  await page.locator('[data-address]').fill('cf.example.com');
  await preset.selectOption('2096');
  await page.locator('#endpointTargets input').first().check();
@@ -217,18 +217,70 @@ test('Cloudflare port groups include every official port and retain custom ports
  expect((await subscription(page)).some(line => line.includes('@cf.example.com:2096?'))).toBe(true);
  await page.locator('[data-edit-endpoint]').click();
  await expect(preset).toHaveValue('2096');
- await preset.selectOption('custom');
- await page.getByRole('spinbutton', { name: '自定义端口' }).fill('12345');
- await page.locator('#endpointForm button[type="submit"]').click();
- await save(page); await page.reload();
- await page.locator('[data-edit-endpoint]').click();
- await expect(preset).toHaveValue('custom');
- await expect(page.getByRole('spinbutton', { name: '自定义端口' })).toHaveValue('12345');
  await page.screenshot({ path: test.info().outputPath('endpoint-ports.png'), fullPage: true });
  await preset.selectOption('2087');
  await page.locator('#endpointForm button[type="submit"]').click();
  await save(page);
  expect((await subscription(page)).some(line => line.includes('@cf.example.com:2087?'))).toBe(true);
+});
+test('random HTTPS ports stick to each original until another explicit preferred save', async ({ page }) => {
+ await seed(page);
+ await addEndpoints(page, 'pool.example.com:random\nfixed.example.com:443');
+ await expect(page.locator('#endpointList')).toContainText('pool.example.com:随机');
+ const publish = async () => {
+  const response = page.waitForResponse(res => res.request().headers()['x-node2link-action'] === 'save-endpoints');
+  await save(page);
+  const { config, metadata } = await (await response).json();
+  const [pool, fixed] = config.endpoints;
+  expect(pool.port).toBe('random');
+  expect(fixed.port).toBe(443);
+  const lines = await subscription(page);
+  expect(lines).toHaveLength(6);
+  for (const [index, node] of config.originals.entries()) {
+   const port = pool.portsByOriginal[node.id];
+   expect([2053, 2083, 2087, 2096, 8443]).toContain(port);
+   expect(lines[index * 3 + 1]).toContain('@pool.example.com:' + port + '?');
+   expect(lines[index * 3 + 2]).toContain('@fixed.example.com:443?');
+   await expect(page.locator('#mainPreview .subscription-card-address').nth(index * 3 + 1)).toHaveText('pool.example.com:' + port);
+  }
+  return { lines, revision: metadata.revision };
+ };
+ const initial = await publish();
+ await page.reload();
+ expect(await subscription(page)).toEqual(initial.lines);
+ await page.locator('[data-edit-endpoint]').first().click();
+ await expect(page.locator('[data-port-preset]')).toHaveValue('random');
+ await page.locator('#cancelEndpoint').click();
+ await page.locator('[data-row-break]').click();
+ await expect(page.locator('#originalList .row-start')).toHaveCount(1);
+ expect(await subscription(page)).toEqual(initial.lines);
+ await page.reload();
+ const current = JSON.parse(await page.locator('#page-data-home').textContent());
+ const again = await publish();
+ expect(again.revision).not.toBe(current.revision);
+ await page.reload();
+ expect(await subscription(page)).toEqual(again.lines);
+});
+
+test('old HTTP and custom ports survive editing a label until explicitly replaced', async ({ page }) => {
+ await seed(page); await addEndpoints(page); await save(page); await page.reload();
+ await page.evaluate(async () => {
+  const { mainConfig, revision } = JSON.parse(document.getElementById('page-data-home').textContent);
+  const endpoints = mainConfig.endpoints.map((item, i) => ({ ...item, port: [80, 12345][i] }));
+  const response = await fetch('/', { method: 'POST', headers: { 'X-Node2Link-Action': 'save-endpoints', 'X-Node2Link-Revision': revision }, body: JSON.stringify({ endpoints }) });
+  if (!response.ok) throw new Error('Unable to seed old ports');
+ });
+ await page.reload();
+ for (const [index, port] of ['80', '12345'].entries()) {
+  await page.locator('[data-edit-endpoint]').nth(index).click();
+  await expect(page.locator('[data-port-preset]')).toHaveValue(port);
+  await page.locator('[data-label]').fill('Legacy ' + index);
+  await page.locator('#endpointForm button[type="submit"]').click();
+ }
+ await save(page);
+ const lines = await subscription(page);
+ expect(lines[1]).toContain('@cf.example.com:80?');
+ expect(lines[2]).toContain('@203.0.113.10:12345?');
 });
 test('endpoint validation retains input, and failed saves keep the current subscription', async ({ page }) => {
  await seed(page);

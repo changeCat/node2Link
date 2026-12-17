@@ -12,12 +12,31 @@ export function reconcileMainEndpoints(endpoints, originals, previousOriginals =
  }
  const replacements = new Map(previousOriginals.filter(node => !ids.has(node.id)).map(node => [node.id, byContent.get(nodeFingerprint(node.content))]));
  return endpoints.map(endpoint => {
-  const originalIds = [...new Set(endpoint.originalIds.map(id => replacements.get(id) || id).filter(id => ids.has(id)))];
-  return { ...endpoint, originalIds, enabled: endpoint.enabled && originalIds.length > 0 };
+  const retained = new Map();
+  for (const id of endpoint.originalIds) {
+   const target = replacements.get(id) || id;
+   if (ids.has(target) && (id === target || !retained.has(target))) retained.set(target, id);
+  }
+  const originalIds = [...retained.keys()];
+  const next = { ...endpoint, originalIds, enabled: endpoint.enabled && originalIds.length > 0 };
+  if (endpoint.port === 'random') {
+   next.portsByOriginal = Object.fromEntries(originalIds.map(id => [id, endpoint.portsByOriginal[retained.get(id)]]));
+  }
+  return next;
  });
 }
 export const MAIN_HTTPS_PORTS = [443, 2053, 2083, 2087, 2096, 8443];
 export const MAIN_HTTP_PORTS = [80, 8080, 8880, 2052, 2082, 2086, 2095];
+const RANDOM_PORTS = MAIN_HTTPS_PORTS.filter(port => port !== 443);
+
+// Keep previews stable when editing an existing association.
+export function assignRandomPorts(originalIds, existing = {}) {
+ return Object.fromEntries(originalIds.map(id => {
+  const port = existing?.[id];
+  return [id, RANDOM_PORTS.includes(port) ? port : RANDOM_PORTS[Math.floor(Math.random() * RANDOM_PORTS.length)]];
+ }));
+}
+
 const MAX_BYTES = 20 * 1024 * 1024;
 const encoder = new TextEncoder();
 export class MainValidationError extends Error {
@@ -164,7 +183,7 @@ function normalizePort(value) {
  return Number(value);
 }
 
-export function normalizeMainConfig(input, { allowIncomplete = false } = {}) {
+export function normalizeMainConfig(input, { allowIncomplete = false, rerollPorts = false } = {}) {
  if (!input || input.version !== MAIN_VERSION || !Array.isArray(input.originals) || !Array.isArray(input.endpoints)) fail('主订阅配置格式无效');
  if (input.endpoints.length > 1000) fail('优选地址不能超过 1000 条');
  const ids = new Set();
@@ -184,7 +203,7 @@ export function normalizeMainConfig(input, { allowIncomplete = false } = {}) {
   try {
    const id = idOf(endpoint?.id);
    const address = normalizeMainAddress(endpoint.address);
-   const port = normalizePort(endpoint.port);
+   const port = endpoint.port === 'random' ? 'random' : normalizePort(endpoint.port);
    if (typeof endpoint.enabled !== 'boolean' || !Array.isArray(endpoint.originalIds)) fail('启用状态或关联节点格式无效');
    const originalIds = [...new Set(endpoint.originalIds)];
    for (const originalId of originalIds) {
@@ -195,7 +214,15 @@ export function normalizeMainConfig(input, { allowIncomplete = false } = {}) {
    if (endpoint.enabled && !originalIds.length && !allowIncomplete) fail('请至少勾选一个原始节点，或停用此地址');
    const label = String(endpoint.label || '').trim();
    if (label.length > 160 || /[\r\n\0]/.test(label)) fail('备注不能超过 160 字，且不能换行');
-   return { id, address, port, label, enabled: endpoint.enabled, originalIds };
+   const normalized = { id, address, port, label, enabled: endpoint.enabled, originalIds };
+   if (port === 'random') {
+    normalized.portsByOriginal = rerollPorts ? assignRandomPorts(originalIds, endpoint.enabled ? undefined : endpoint.portsByOriginal) : Object.fromEntries(originalIds.map(id => {
+     const value = endpoint.portsByOriginal?.[id];
+     if (!RANDOM_PORTS.includes(value)) fail('随机端口分配无效');
+     return [id, value];
+    }));
+   }
+   return normalized;
   } catch (error) { fail(`优选地址第 ${index + 1} 条：${error.message}`); }
  });
  const config = { version: MAIN_VERSION, originals, endpoints };
@@ -261,7 +288,8 @@ export function compileMainConfig(input) {
   if (count > 10000) fail('一次最多生成 10000 个扩展节点');
   for (const id of endpoint.originalIds) {
    if (!endpointsByOriginal.has(id)) endpointsByOriginal.set(id, []);
-   endpointsByOriginal.get(id).push(endpoint);
+   const resolved = endpoint.port === 'random' ? { ...endpoint, port: endpoint.portsByOriginal[id] } : endpoint;
+   endpointsByOriginal.get(id).push(resolved);
   }
  }
  const nodes = [], lines = [], seen = new Set();

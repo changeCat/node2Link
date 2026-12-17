@@ -49,6 +49,10 @@ export async function handleMainPage(request, env, runtime, ctx, timings) {
      content = { ...current, originals, endpoints: reconcileMainEndpoints(current.endpoints, originals, current.originals) };
     }
    }
+   // Original-only saves and history restores must keep the published port assignments.
+   if ((action === 'save-endpoints' || action === 'save-config') && Array.isArray(content.endpoints) && content.endpoints.some(endpoint => endpoint?.port === 'random')) {
+    content = normalizeMainConfig(content, { rerollPorts: true });
+   }
 			metadata = await timed(timings, 'main_write', () => saveMainRecord(env.KV, content, { expectedRevision: request.headers.get('X-Node2Link-Revision') ?? undefined, historyLimit: runtime.originalHistoryLimit }));
 		} catch (error) {
 			if (error instanceof MainConflictError) return jsonResponse({ ok: false, message: error.message }, 409);
